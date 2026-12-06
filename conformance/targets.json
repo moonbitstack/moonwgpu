@@ -1,31 +1,31 @@
 {
-  "toolchain": "moon 0.1.20261117 (eb64713 2026-11-17)",
+  "toolchain": "moon 0.1.20261126 (ccd306a 2026-11-26)",
   "backends": [
     {
       "backend": "wasm",
-      "total": 187,
-      "passed": 187,
+      "total": 188,
+      "passed": 188,
       "failed": 0,
       "exit": 0
     },
     {
       "backend": "wasm-gc",
-      "total": 187,
-      "passed": 187,
+      "total": 188,
+      "passed": 188,
       "failed": 0,
       "exit": 0
     },
     {
       "backend": "js",
-      "total": 187,
-      "passed": 187,
+      "total": 188,
+      "passed": 188,
       "failed": 0,
       "exit": 0
     },
     {
       "backend": "native",
-      "total": 187,
-      "passed": 187,
+      "total": 188,
+      "passed": 188,
       "failed": 0,
       "exit": 0
     }

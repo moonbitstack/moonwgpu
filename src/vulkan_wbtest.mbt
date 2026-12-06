@@ -424,7 +424,9 @@ test "a draw sampling a texture reads the uploaded texels" {
             binding=1,
             visibility=@types.ShaderStages::fragment(),
             kind=@types.BindingLayout::Sampler(
-              @types.SamplerBindingLayout::new(),
+              @types.SamplerBindingLayout::new(
+                kind=@types.SamplerBindingType::NonFiltering,
+              ),
             ),
           ),
         ]),
