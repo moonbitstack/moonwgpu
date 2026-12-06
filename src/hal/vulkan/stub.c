@@ -1131,7 +1131,12 @@ static int has_stencil(VkFormat format) {
 }
 
 static int has_depth(VkFormat format) {
-  return format != VK_FORMAT_S8_UINT && format != VK_FORMAT_UNDEFINED;
+  return format == VK_FORMAT_D16_UNORM ||
+         format == VK_FORMAT_X8_D24_UNORM_PACK32 ||
+         format == VK_FORMAT_D32_SFLOAT ||
+         format == VK_FORMAT_D16_UNORM_S8_UINT ||
+         format == VK_FORMAT_D24_UNORM_S8_UINT ||
+         format == VK_FORMAT_D32_SFLOAT_S8_UINT;
 }
 
 // --- textures ------------------------------------------------------------
@@ -1668,7 +1673,8 @@ static VkPrimitiveTopology topology_of(int32_t value) {
     case 0: return VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
     case 1: return VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
     case 2: return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
-    case 3: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    case 3: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    case 4: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
     default: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
   }
 }

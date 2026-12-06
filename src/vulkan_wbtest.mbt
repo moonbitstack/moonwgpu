@@ -235,12 +235,8 @@ test "a triangle covers the pixels its geometry covers" {
 }
 
 ///|
-/// The texture path that does work end to end: rows go in through the queue and
-/// come back out through the transfer path unchanged.
-///
-/// A draw that samples this texture reads zero on the software driver this was
-/// developed against, which is written down in the delivery note rather than
-/// asserted here.
+/// The texture path end to end: rows go in through the queue and come back out
+/// through the transfer path unchanged.
 test "a texture written through the queue keeps its texels" {
   match device_for_test() {
     None => return
@@ -358,6 +354,168 @@ test "a compute pass fills the buffer the shader describes" {
           (bytes[at + 2].to_int() << 16) |
           (bytes[at + 3].to_int() << 24)
         if value != index * 2 + 1 {
+          wrong = wrong + 1
+        }
+      }
+      assert_eq(wrong, 0)
+      backend.close()
+    }
+  }
+}
+
+///|
+test "a draw sampling a texture reads the uploaded texels" {
+  match device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let source = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=2, height=2),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::texture_binding() |
+            @types.TextureUsages::copy_dst(),
+        ),
+      )
+      let texels = Bytes::from_array([
+        b'\xc8', b'\x64', b'\x32', b'\xff', b'\xc8', b'\x64', b'\x32', b'\xff', b'\xc8',
+        b'\x64', b'\x32', b'\xff', b'\xc8', b'\x64', b'\x32', b'\xff',
+      ])
+      device
+      .queue()
+      .write_texture(
+        destination=@types.TexelCopyTextureInfo::new(texture=source.id()),
+        data=texels,
+      )
+      let source_view = source.create_view()
+      let sampler = device.create_sampler()
+      let quad = float_bytes([
+        -1.0, -1.0, 0.0, 0.0, 1.0, -1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, -1.0, -1.0,
+        0.0, 0.0, 1.0, 1.0, 1.0, 1.0, -1.0, 1.0, 0.0, 1.0,
+      ])
+      let vertices = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=quad.length(),
+          usage=@types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device.queue().write_buffer(buffer=vertices, offset=0, data=quad)
+      let vertex_shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::spirv(
+          words=@shaders.texture_vertex,
+          label="texture vertex",
+        ),
+      )
+      let fragment_shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::spirv(
+          words=@shaders.texture_fragment,
+          label="texture fragment",
+        ),
+      )
+      let bind_layout = device.create_bind_group_layout(
+        descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
+          @types.BindGroupLayoutEntry::new(
+            binding=0,
+            visibility=@types.ShaderStages::fragment(),
+            kind=@types.BindingLayout::Texture(
+              @types.TextureBindingLayout::new(),
+            ),
+          ),
+          @types.BindGroupLayoutEntry::new(
+            binding=1,
+            visibility=@types.ShaderStages::fragment(),
+            kind=@types.BindingLayout::Sampler(
+              @types.SamplerBindingLayout::new(),
+            ),
+          ),
+        ]),
+      )
+      let bind_group = device.create_bind_group(
+        descriptor=@types.BindGroupDescriptor::new(layout=bind_layout.id(), entries=[
+          @types.BindGroupEntry::new(
+            binding=0,
+            resource=@types.BindingResource::TextureView(source_view.id()),
+          ),
+          @types.BindGroupEntry::new(
+            binding=1,
+            resource=@types.BindingResource::Sampler(sampler.id()),
+          ),
+        ]),
+      )
+      let layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[
+          bind_layout.id(),
+        ]),
+      )
+      let pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=@types.VertexState::new(
+            shader=vertex_shader.id(),
+            entry_point="main",
+            buffers=[
+              @types.VertexBufferLayout::new(
+                array_stride=16,
+                step_mode=@types.VertexStepMode::Vertex,
+                attributes=[
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x2,
+                    offset=0,
+                    shader_location=0,
+                  ),
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x2,
+                    offset=8,
+                    shader_location=1,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          fragment=@types.FragmentState::new(
+            shader=fragment_shader.id(),
+            entry_point="main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      let target = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let target_view = target.create_view()
+      let encoder = device.create_command_encoder(label="sample")
+      let pass = encoder.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=target_view.id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+          ),
+        ]),
+      )
+      pass.set_pipeline(pipeline~)
+      pass.set_bind_group(index=0, bind_group~)
+      pass.set_vertex_buffer(slot=0, buffer=vertices)
+      pass.draw(arguments=@types.DrawArguments::new(vertex_count=6))
+      pass.end()
+      device.queue().submit(command_buffers=[encoder.finish()])
+      let pixels = backend.texture_bytes(target.id())
+      assert_eq(pixels.length(), 64)
+      let mut wrong = 0
+      for i in 0..<16 {
+        let base = i * 4
+        if pixels[base].to_int() != 200 ||
+          pixels[base + 1].to_int() != 100 ||
+          pixels[base + 2].to_int() != 50 ||
+          pixels[base + 3].to_int() != 255 {
           wrong = wrong + 1
         }
       }

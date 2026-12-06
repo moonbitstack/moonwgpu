@@ -73,17 +73,6 @@ fn use_of_layout(layout : Int32) -> Int32 {
 }
 
 ///|
-/// The layout a copy writes into, and the one it reads from.
-fn is_depth_only(format : @types.TextureFormat) -> Bool {
-  match format {
-    @types.TextureFormat::Depth16unorm
-    | @types.TextureFormat::Depth24plus
-    | @types.TextureFormat::Depth32float => true
-    _ => false
-  }
-}
-
-///|
 fn attachment_layout(format : @types.TextureFormat) -> Int32 {
   let info = format.info()
   match info.aspect {
@@ -145,7 +134,7 @@ fn image_usage(
   format : @types.TextureFormat,
 ) -> Int32 {
   let mut bits = texture_usage(usage)
-  if (bits & 4) != 0 && !is_depth_only(format) {
+  if (bits & 4) != 0 {
     let info = format.info()
     let is_depth = match info.aspect {
       @types.FormatAspect::Color => false
