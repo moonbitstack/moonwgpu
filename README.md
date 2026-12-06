@@ -330,12 +330,9 @@ The shaders the examples and the tests use are compiled from the GLSL in
 `src/shaders/modules.mbt`. That is where the wrapper's shader compiler will plug
 in: the same words, from WGSL instead of GLSL.
 
-Two things this backend does not do yet. A draw that samples a texture reads
-zero on the software driver it was developed against, although the image holds
-its texels and the descriptor is bound; the four ways bytes move — clear,
-vertex, compute, transfer — are exact, and the sampling path is the open one. A
-surface needs a window system, so `Surface` is still the windowing layer's job
-and a native canvas arrives with it.
+A surface needs a window system, so `Surface` is still the windowing layer's job
+and a native canvas arrives with it; `hal/gles` also stays pending until the
+windowing layer lands.
 
 ## Backends
 
