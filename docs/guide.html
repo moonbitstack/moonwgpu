@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Guide — moonwgpu</title>
+  <meta name="description" content="Progressive guide to creating WebGPU devices, buffers, command encoders, and error scopes in MoonBit." />
+  <link rel="icon" href="./assets/logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles/quarry.css" />
+  <script src="./scripts/quarry.js"></script>
+</head>
+<body>
+  <header class="quarry-lintel">
+    <div class="lintel-inner">
+      <a class="monolith-brand" href="./" aria-label="moonwgpu home">
+        <img src="./assets/logo.svg" alt="" width="30" height="30" />
+        <span class="monolith-word">moonwgpu</span>
+      </a>
+      <nav class="lintel-nav" aria-label="Primary">
+        <a href="./" data-en="Monolith" data-zh="凿石碑廊">Monolith</a>
+        <a href="./guide.html" aria-current="page" data-en="Guide" data-zh="实操指南">Guide</a>
+        <a href="./api.html" data-en="API" data-zh="全量接口">API</a>
+      </nav>
+      <div class="lintel-ctls">
+        <button class="quarry-btn" id="q-theme-trigger" type="button" aria-label="Stone material theme">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1 15,8 8,15 1,8" fill="none" stroke="currentColor" stroke-width="1.5"/><polygon points="8,1 15,8 8,15" fill="currentColor"/></svg>
+          <span id="q-theme-label">Auto</span>
+        </button>
+        <div class="quarry-menu" id="quarry-menu" role="dialog" aria-label="Stone theme and timezone">
+          <div class="q-lbl" data-en="Quarry Stone" data-zh="石材四态">Quarry Stone</div>
+          <div class="q-grid">
+            <button class="q-opt" type="button" data-theme-opt="system" data-en="Auto" data-zh="随系统">Auto</button>
+            <button class="q-opt" type="button" data-theme-opt="light" data-en="Granite" data-zh="花岗白昼">Granite</button>
+            <button class="q-opt" type="button" data-theme-opt="dark" data-en="Basalt" data-zh="玄武暗夜">Basalt</button>
+            <button class="q-opt" type="button" data-theme-opt="scheduled" data-en="Timed" data-zh="按时切换">Timed</button>
+          </div>
+          <div class="q-lbl" data-en="Timezone" data-zh="时区">Timezone</div>
+          <select class="q-tz" id="q-tz" aria-label="Timezone"></select>
+        </div>
+        <button class="quarry-btn" id="lang-toggle" type="button">中文</button>
+        <a class="quarry-btn" href="https://github.com/moonbitstack/moonwgpu" aria-label="GitHub repository" title="GitHub">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="quarry-yard">
+    <section class="stele-head">
+      <span class="chisel-tag" data-en="PROGRESSIVE QUARRY GUIDE" data-zh="渐进式实操指南">PROGRESSIVE QUARRY GUIDE</span>
+      <h1 data-en="Instance, Buffers, Encoders, and Validation" data-zh="实例、缓冲、命令编码器与规范校验">Instance, Buffers, Encoders, and Validation</h1>
+      <p style="margin:0;color:var(--ink-soft)" data-en="Write against one WebGPU interface and test deterministically on the in-memory HAL." data-zh="面向单一 WebGPU 接口编程，并在内存 HAL 上获得确定性测试能力。">Write against one WebGPU interface and test deterministically on the in-memory HAL.</p>
+    </section>
+
+    <div class="quarry-cols">
+      <aside class="quarry-toc">
+        <h4 data-en="Sections" data-zh="章节">Sections</h4>
+        <a href="#q-dev">01. Requesting a Device</a>
+        <a href="#q-copy">02. Queue Write &amp; Copy</a>
+        <a href="#q-err">03. Validation &amp; Refusals</a>
+      </aside>
+
+      <div>
+        <article class="quarry-block" id="q-dev">
+          <span class="chisel-tag">SLAB 01</span>
+          <h2 data-en="Instance, Adapter, and Device" data-zh="创建实例、适配器与逻辑设备">Instance, Adapter, and Device</h2>
+          <p data-en="Pass any @hal.Hal implementation into Instance::new; @memory.Backend::new() runs everywhere with zero GPU driver required." data-zh="将任意 @hal.Hal 实现传入 Instance::new；@memory.Backend::new() 无需物理显卡即可在四目标运行。">Pass any <code>@hal.Hal</code> implementation into <code>Instance::new</code>; <code>@memory.Backend::new()</code> runs everywhere with zero GPU driver required.</p>
+          <pre class="stone-code" data-nocheck>moon add moonbitstack/moonwgpu</pre>
+          <pre class="stone-code" data-lang="mbt">test {
+  let backend = @memory.Backend::new()
+  let instance = @moonwgpu.Instance::new(backend~)
+  let adapter = instance.request_adapter()
+  let device = try! adapter.request_device()
+  assert_eq(instance.backend_name(), "memory")
+  assert_eq(device.limits().max_bind_groups, 4)
+}</pre>
+        </article>
+
+        <article class="quarry-block" id="q-copy">
+          <span class="chisel-tag">SLAB 02</span>
+          <h2 data-en="Writing, Copying, and Mapping Buffers" data-zh="缓冲写入、命令拷贝与映射读取">Writing, Copying, and Mapping Buffers</h2>
+          <p data-en="Record copy_buffer_to_buffer onto a CommandEncoder, submit the finished command buffer to Queue, and map_read the destination." data-zh="在 CommandEncoder 上录制缓冲拷贝指令，提交至 Queue 执行后映射读取目标字节。">Record <code>copy_buffer_to_buffer</code> onto a <code>CommandEncoder</code>, submit the finished command buffer to <code>Queue</code>, and <code>map_read</code> the destination.</p>
+          <pre class="stone-code" data-lang="mbt">test {
+  let backend = @memory.Backend::new()
+  let device = try! @moonwgpu.Instance::new(backend~).request_adapter().request_device()
+  let src = try! device.create_buffer(
+    descriptor=@types.BufferDescriptor::new(
+      size=16,
+      usage=@types.BufferUsages::copy_src() | @types.BufferUsages::copy_dst(),
+    ),
+  )
+  let dst = try! device.create_buffer(
+    descriptor=@types.BufferDescriptor::new(
+      size=16,
+      usage=@types.BufferUsages::copy_dst() | @types.BufferUsages::map_read(),
+    ),
+  )
+  try! device.queue().write_buffer(buffer=src, offset=0, data=b"\x01\x02\x03\x04")
+  let enc = device.create_command_encoder()
+  try! enc.copy_buffer_to_buffer(
+    source=src,
+    source_offset=0,
+    destination=dst,
+    destination_offset=4,
+    size=4,
+  )
+  try! device.queue().submit(command_buffers=[enc.finish()])
+  try! dst.map_read()
+  let out = try! dst.get_mapped_range(offset=4, size=4)
+  assert_eq(out, b"\x01\x02\x03\x04")
+}</pre>
+        </article>
+
+        <article class="quarry-block" id="q-err">
+          <span class="chisel-tag">SLAB 03</span>
+          <h2 data-en="Catching Spec Validation Refusals" data-zh="捕获规范校验拒绝">Catching Spec Validation Refusals</h2>
+          <p data-en="Invalid usage combinations raise @core.Refused with exact context before reaching the host graphics API." data-zh="非法的资源用途组合会在触达底层图形驱动前直接抛出携带上下文的 @core.Refused。">Invalid usage combinations raise <code>@core.Refused</code> with exact context before reaching the host graphics API.</p>
+          <pre class="stone-code" data-lang="mbt">test {
+  let backend = @memory.Backend::new()
+  let device = @moonwgpu.Instance::new(backend~).request_adapter().request_device()
+  let bad = @types.BufferUsages::map_read() | @types.BufferUsages::storage()
+  let res = try
+    Ok(
+      device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(size=64, usage=bad),
+      ),
+    )
+  catch {
+    e => Err(e)
+  }
+  assert_true(res is Err(_))
+}</pre>
+        </article>
+      </div>
+    </div>
+
+    <footer class="quarry-footer">
+      <span>moonwgpu · Apache-2.0</span>
+      <div class="quarry-footer-links">
+        <a href="./" data-en="Monolith" data-zh="凿石碑廊">Monolith</a>
+        <a href="./api.html" data-en="API" data-zh="接口">API</a>
+        <a href="https://mooncakes.io/docs/moonbitstack/moonwgpu">mooncakes.io</a>
+        <a href="https://github.com/moonbitstack/moonwgpu">GitHub</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

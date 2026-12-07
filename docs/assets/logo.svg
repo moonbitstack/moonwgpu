@@ -1,8 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="moonwgpu">
-  <rect x="8" y="8" width="104" height="104" fill="#2a2d31"/>
-  <polygon points="24,96 24,28 60,16 60,96" fill="#d8d4cb"/>
-  <polygon points="60,16 96,34 96,96 60,96" fill="#7c7972"/>
-  <polygon points="24,96 60,96 76,104 40,104" fill="#4e4c47"/>
-  <polygon points="38,44 60,34 60,72 38,80" fill="#a8a399"/>
-  <polygon points="60,34 82,46 82,78 60,72" fill="#464440"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="moonwgpu">
+  <title>moonwgpu</title>
+  <defs>
+    <linearGradient id="wgpu-light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#faf6ee"/>
+      <stop offset="100%" stop-color="#cfc6b6"/>
+    </linearGradient>
+    <linearGradient id="wgpu-mid" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9c9385"/>
+      <stop offset="100%" stop-color="#575149"/>
+    </linearGradient>
+    <linearGradient id="wgpu-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3a3530"/>
+      <stop offset="100%" stop-color="#171513"/>
+    </linearGradient>
+  </defs>
+  <!-- Three silky twisted sculptural stone blades spiraling around a mineral core -->
+  <path d="M64 8 L96 28 C82 32 68 44 64 60 C54 44 48 26 64 8 Z" fill="url(#wgpu-light)"/>
+  <path d="M96 28 L116 68 C96 62 78 60 64 60 C68 44 82 32 96 28 Z" fill="url(#wgpu-mid)"/>
+  <path d="M116 68 L88 114 C86 92 78 74 64 64 C80 62 98 62 116 68 Z" fill="url(#wgpu-dark)"/>
+  <path d="M88 114 L38 114 C54 98 62 82 64 64 C78 74 86 92 88 114 Z" fill="url(#wgpu-light)"/>
+  <path d="M38 114 L12 68 C32 74 48 72 64 64 C62 82 54 98 38 114 Z" fill="url(#wgpu-mid)"/>
+  <path d="M12 68 L36 22 C40 42 50 54 64 60 C48 72 32 74 12 68 Z" fill="url(#wgpu-dark)"/>
+  <path d="M36 22 L64 8 C52 26 54 44 64 60 C50 54 40 42 36 22 Z" fill="url(#wgpu-mid)"/>
+  <!-- Raw ochre mineral core polygon -->
+  <polygon points="64,47 78,60 64,77 50,60" fill="#d97706"/>
 </svg>

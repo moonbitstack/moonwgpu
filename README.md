@@ -1,4 +1,17 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="moonwgpu" width="80" height="80" />
+
 # moonwgpu
+
+<p>
+<a href="https://moonbitstack.github.io/moonwgpu/">Monolith</a> ·
+<a href="https://moonbitstack.github.io/moonwgpu/guide.html">Guide</a> ·
+<a href="https://moonbitstack.github.io/moonwgpu/api.html">API</a> ·
+<a href="https://mooncakes.io/docs/moonbitstack/moonwgpu">mooncakes</a>
+</p>
+
+</div>
 
 The WebGPU API for MoonBit: one surface, any host.
 

@@ -1,70 +1,185 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>moonwgpu</title>
+  <title>moonwgpu — Native WebGPU Specification &amp; Validation Core for MoonBit</title>
+  <meta name="description" content="Pure MoonBit WebGPU API: Instance, Adapter, Device, Queue, spec-complete validation core, in-memory reference HAL, Vulkan HAL, and browser navigator.gpu bridge." />
   <link rel="icon" href="./assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles/theme.css" />
+  <link rel="stylesheet" href="./styles/quarry.css" />
+  <script src="./scripts/quarry.js"></script>
 </head>
 <body>
-  <div class="wrap">
-    <header class="topbar slab">
-      <a class="brand" href="#">
-        <img src="./assets/logo.svg" alt="moonwgpu" />
-        <span>moonwgpu</span>
+  <header class="quarry-lintel">
+    <div class="lintel-inner">
+      <a class="monolith-brand" href="./" aria-label="moonwgpu home">
+        <img src="./assets/logo.svg" alt="" width="30" height="30" />
+        <span class="monolith-word">moonwgpu</span>
       </a>
-      <div class="controls">
-        <button class="pill" data-theme-btn="system" data-zh="跟随系统" data-en="System">跟随系统</button>
-        <button class="pill" data-theme-btn="light" data-zh="浅色" data-en="Light">浅色</button>
-        <button class="pill" data-theme-btn="dark" data-zh="暗色" data-en="Dark">暗色</button>
-        <button class="pill" data-theme-btn="scheduled" data-zh="定时" data-en="Scheduled">定时</button>
-        <button class="pill" data-lang-btn="zh">中文</button>
-        <button class="pill" data-lang-btn="en">EN</button>
+      <nav class="lintel-nav" aria-label="Primary">
+        <a href="./" aria-current="page" data-en="Monolith" data-zh="凿石碑廊">Monolith</a>
+        <a href="./guide.html" data-en="Guide" data-zh="实操指南">Guide</a>
+        <a href="./api.html" data-en="API" data-zh="全量接口">API</a>
+      </nav>
+      <div class="lintel-ctls">
+        <button class="quarry-btn" id="q-theme-trigger" type="button" aria-label="Stone material theme">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1 15,8 8,15 1,8" fill="none" stroke="currentColor" stroke-width="1.5"/><polygon points="8,1 15,8 8,15" fill="currentColor"/></svg>
+          <span id="q-theme-label">Auto</span>
+        </button>
+        <div class="quarry-menu" id="quarry-menu" role="dialog" aria-label="Stone theme and timezone">
+          <div class="q-lbl" data-en="Quarry Stone" data-zh="石材四态">Quarry Stone</div>
+          <div class="q-grid">
+            <button class="q-opt" type="button" data-theme-opt="system" data-en="Auto" data-zh="随系统">Auto</button>
+            <button class="q-opt" type="button" data-theme-opt="light" data-en="Granite" data-zh="花岗白昼">Granite</button>
+            <button class="q-opt" type="button" data-theme-opt="dark" data-en="Basalt" data-zh="玄武暗夜">Basalt</button>
+            <button class="q-opt" type="button" data-theme-opt="scheduled" data-en="Timed" data-zh="按时切换">Timed</button>
+          </div>
+          <div class="q-lbl" data-en="Timezone" data-zh="时区">Timezone</div>
+          <select class="q-tz" id="q-tz" aria-label="Timezone"></select>
+        </div>
+        <button class="quarry-btn" id="lang-toggle" type="button">中文</button>
+        <a class="quarry-btn" href="https://github.com/moonbitstack/moonwgpu" aria-label="GitHub repository" title="GitHub">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        </a>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <section class="hero slab">
-      <div>
-        <h1>moonwgpu</h1>
-        <p data-zh="纯 MoonBit 本土化的 WebGPU 规范实现：types 零依赖推导、core 资源状态校验、hal/vulkan 与浏览器 navigator.gpu 双路落地。" data-en="Native MoonBit WebGPU implementation: zero-dep types, core validation, hal/vulkan, and browser navigator.gpu.">纯 MoonBit 本土化的 WebGPU 规范实现：types 零依赖推导、core 资源状态校验、hal/vulkan 与浏览器 navigator.gpu 双路落地。</p>
-        <div class="stats">
-          <span class="stat"><span data-zh="版本：" data-en="Version: ">版本：</span><strong id="mod-version">-</strong></span>
-          <span class="stat"><span data-zh="子包：" data-en="Packages: ">子包：</span><strong id="pkg-count">-</strong></span>
-          <span class="stat"><span data-zh="公开项：" data-en="API: ">公开项：</span><strong id="api-count">-</strong></span>
+  <main class="quarry-yard">
+    <!-- Chamfered Quarry Monolith Hero -->
+    <section class="chamfer-monolith">
+      <div class="chamfer-inner">
+        <div class="monolith-stele">
+          <span class="chisel-tag" data-en="W3C WEBGPU SPECIFICATION · CHISELED IN PURE MOONBIT" data-zh="W3C WEBGPU 完整规范 · 纯粹 MOONBIT 凿刻落地">W3C WEBGPU SPECIFICATION · CHISELED IN PURE MOONBIT</span>
+          <h1 class="monolith-h1" data-en="One GPU Contract. Carved in Stone." data-zh="一套 GPU 契约，如石雕凿定。">One GPU Contract. Carved in Stone.</h1>
+          <p class="monolith-lede" data-en="Every WebGPU object — Instance, Adapter, Device, Queue, Buffers, Textures, Pipelines, Encoders, Passes, and Bundles — guarded by spec-exact validation before touching Vulkan, browser navigator.gpu, or the deterministic in-memory HAL." data-zh="完整涵盖 Instance、Adapter、Device、Queue、缓冲、纹理、管线、编码器与渲染/计算通道，在进入 Vulkan、浏览器 navigator.gpu 或内存参照后端前执行严丝合缝的规范级状态校验。">Every WebGPU object — Instance, Adapter, Device, Queue, Buffers, Textures, Pipelines, Encoders, Passes, and Bundles — guarded by spec-exact validation before touching Vulkan, browser <code>navigator.gpu</code>, or the deterministic in-memory HAL.</p>
+          <div class="quarry-cmd">
+            <code id="install-cmd">moon add moonbitstack/moonwgpu</code>
+            <button class="quarry-copy" type="button" data-copy="#install-cmd" data-en="Copy" data-zh="复制">Copy</button>
+          </div>
+        </div>
+
+        <aside class="monolith-facets">
+          <svg class="facet-sculpture" viewBox="0 0 220 190" role="img" aria-label="Chiseled geometric stone polyhedron">
+            <polygon points="110,12 196,54 176,154 110,178" fill="#bfb7a8" stroke="#171513" stroke-width="2"/>
+            <polygon points="110,12 24,54 44,154 110,178" fill="#f5f1e8" stroke="#171513" stroke-width="2"/>
+            <polygon points="110,44 162,72 110,142" fill="#23201d"/>
+            <polygon points="110,44 58,72 110,142" fill="#d97706"/>
+            <line x1="110" y1="12" x2="110" y2="178" stroke="#171513" stroke-width="2"/>
+          </svg>
+          <div class="facet-numbers">
+            <div>
+              <strong id="m-ver">v0.0.1</strong>
+              <span data-en="Edition" data-zh="版本">Edition</span>
+            </div>
+            <div>
+              <strong id="m-pkgs">12</strong>
+              <span data-en="Packages" data-zh="分层子包">Packages</span>
+            </div>
+            <div>
+              <strong>256 B</strong>
+              <span data-en="Row Align" data-zh="拷贝行对齐">Row Align</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Live MoonBit WebGPU Command & Validation Bench -->
+    <section class="quarry-bench" id="bench">
+      <div class="bench-top">
+        <div>
+          <span class="chisel-tag" data-en="LIVE COMPILED MOONWGPU ENGINE" data-zh="浏览器实编 MOONWGPU 校验与执行核">LIVE COMPILED MOONWGPU ENGINE</span>
+          <h2 data-en="Execute HAL Commands or Trigger Spec Refusals" data-zh="实跑内存 HAL 拷贝管线与规范违规拦截">Execute HAL Commands or Trigger Spec Refusals</h2>
+        </div>
+        <div class="chisel-triggers" role="group" aria-label="Validation scenarios">
+          <button class="quarry-btn" type="button" data-case="copy_map" data-en="01 · Write → Copy → MapRead" data-zh="01 · 写入 → 拷贝 → 映射回读">01 · Write → Copy → MapRead</button>
+          <button class="quarry-btn" type="button" data-case="invalid_usage" data-en="02 · MAP_READ | STORAGE Conflict" data-zh="02 · MAP_READ | STORAGE 冲突拦截">02 · MAP_READ | STORAGE Conflict</button>
+          <button class="quarry-btn" type="button" data-case="unaligned_copy" data-en="03 · Unaligned 4-Byte Copy" data-zh="03 · 非 4 字节对齐拷贝拦截">03 · Unaligned 4-Byte Copy</button>
         </div>
       </div>
-      <div style="text-align:center;">
-        <img src="./assets/logo.svg" alt="moonwgpu monolith" width="160" height="160" />
+
+      <div class="bench-duet">
+        <pre class="stone-code" id="case-code" data-nocheck></pre>
+        <pre class="stone-output" id="case-out" aria-live="polite"></pre>
       </div>
     </section>
 
-    <section class="grid">
-      <article class="card slab">
-        <div style="font-size:11px;font-weight:800;letter-spacing:0.14em;color:var(--muted);">01 // SPEC</div>
-        <h3 data-zh="types 与 core 校验" data-en="types & core Validation">types 与 core 校验</h3>
-        <p data-zh="严格对齐 WebGPU 规范与 CTS 校验规则，句柄资源显式登记与销毁。" data-en="WebGPU specification descriptors, explicit Hub lifecycle, and CTS-aligned validation.">严格对齐 WebGPU 规范与 CTS 校验规则，句柄资源显式登记与销毁。</p>
+    <!-- Three Numbered Chiseled Stone Slabs -->
+    <section class="slab-row">
+      <article class="stone-slab">
+        <span class="slab-num">01</span>
+        <h3 data-en="types · Zero-Dependency Vocabulary" data-zh="types · 零依赖规范词典">types · Zero-Dependency Vocabulary</h3>
+        <p data-en="All descriptors, usage bitflags, texture/vertex format tables, limits, and surface capabilities live in moonwgpu/types so shader and host tools share them cleanly." data-zh="全部描述符、用途位掩码、纹理/顶点格式表与硬件上限独立成包，零外部耦合。">All descriptors, usage bitflags, texture/vertex format tables, limits, and surface capabilities live in <code>moonwgpu/types</code> so shader and host tools share them cleanly.</p>
       </article>
-      <article class="card slab">
-        <div style="font-size:11px;font-weight:800;letter-spacing:0.14em;color:var(--muted);">02 // HAL</div>
-        <h3 data-zh="hal/vulkan 与 memory" data-en="hal/vulkan & memory">hal/vulkan 与 memory</h3>
-        <p data-zh="动态加载 Vulkan C 桩并支持动态渲染，配合无 GPU 的 hal/memory 参照后端在 CI 实测全绿。" data-en="Dynamic Vulkan loader with dynamic rendering alongside the CPU hal/memory reference backend.">动态加载 Vulkan C 桩并支持动态渲染，配合无 GPU 的 hal/memory 参照后端在 CI 实测全绿。</p>
+      <article class="stone-slab">
+        <span class="slab-num">02</span>
+        <h3 data-en="core · CTS-Aligned State Proof" data-zh="core · 对齐 CTS 的状态机核验">core · CTS-Aligned State Proof</h3>
+        <p data-en="Usage scopes, buffer map states, destroyed-resource guards, 256-byte row alignment, and error scopes enforce WebGPU rules identically on every OS." data-zh="资源用途域、缓冲映射生命周期、销毁守卫、256 字节行对齐与错误域在所有平台上给出一致裁决。">Usage scopes, buffer map states, destroyed-resource guards, 256-byte row alignment, and error scopes enforce WebGPU rules identically on every OS.</p>
       </article>
-      <article class="card slab">
-        <div style="font-size:11px;font-weight:800;letter-spacing:0.14em;color:var(--muted);">03 // WEB</div>
-        <h3 data-zh="web 浏览器通路" data-en="Browser WebGPU">web 浏览器通路</h3>
-        <p data-zh="直连 navigator.gpu 与异步 Promise 桥接，桌面与浏览器共用同一套资源与管线抽象。" data-en="Direct navigator.gpu binding sharing the same Device, Queue, and Pipeline API.">直连 navigator.gpu 与异步 Promise 桥接，桌面与浏览器共用同一套资源与管线抽象。</p>
+      <article class="stone-slab">
+        <span class="slab-num">03</span>
+        <h3 data-en="hal · Memory, Vulkan &amp; Browser" data-zh="hal · 内存、Vulkan 与 Web 通路">hal · Memory, Vulkan &amp; Browser</h3>
+        <p data-en="hal/memory executes real buffer/texture transfers on headless CI runners; hal/vulkan and moonwgpu/web connect the exact same front-end to hardware." data-zh="hal/memory 在无显卡 CI 上真实执行缓冲与纹理读写；hal/vulkan 与 moonwgpu/web 直连底层硬件。"><code>hal/memory</code> executes real buffer/texture transfers on headless CI runners; <code>hal/vulkan</code> and <code>moonwgpu/web</code> connect the exact same front-end to hardware.</p>
       </article>
     </section>
 
-    <section class="workshop slab">
-      <h2 data-zh="API 索引" data-en="API Reference">API 索引</h2>
-      <div class="api-controls">
-        <input id="api-search" class="api-search" type="search" placeholder="Filter symbols..." />
+    <footer class="quarry-footer">
+      <span>moonwgpu · Apache-2.0</span>
+      <div class="quarry-footer-links">
+        <a href="./guide.html" data-en="Guide" data-zh="指南">Guide</a>
+        <a href="./api.html" data-en="API" data-zh="接口">API</a>
+        <a href="https://mooncakes.io/docs/moonbitstack/moonwgpu">mooncakes.io</a>
+        <a href="https://github.com/moonbitstack/moonwgpu">GitHub</a>
       </div>
-      <div id="api-list" class="api-list"></div>
-    </section>
-  </div>
-  <script src="./scripts/site.js"></script>
+    </footer>
+  </main>
+
+  <script type="module">
+    const SNIPPETS = {
+      copy_map: `let src = device.create_buffer(descriptor=@types.BufferDescriptor::new(
+  size=16, usage=@types.BufferUsages::copy_src() | @types.BufferUsages::copy_dst(),
+))
+let dst = device.create_buffer(descriptor=@types.BufferDescriptor::new(
+  size=16, usage=@types.BufferUsages::copy_dst() | @types.BufferUsages::map_read(),
+))
+device.queue().write_buffer(buffer=src, offset=0, data=b"\\xca\\xfe\\xba\\xbe\\x20\\x26\\x12\\x07")
+let enc = device.create_command_encoder()
+enc.copy_buffer_to_buffer(source=src, source_offset=0, destination=dst, destination_offset=4, size=8)
+device.queue().submit(command_buffers=[enc.finish()])
+dst.map_read()`,
+      invalid_usage: `// WebGPU forbids combining MAP_READ with STORAGE on the same buffer:
+let bad = @types.BufferUsages::map_read() | @types.BufferUsages::storage()
+device.create_buffer(
+  descriptor=@types.BufferDescriptor::new(size=64, usage=bad),
+)`,
+      unaligned_copy: `// WebGPU requires copy offsets and sizes to be multiples of 4 bytes:
+let enc = device.create_command_encoder()
+enc.copy_buffer_to_buffer(
+  source=src, source_offset=3, destination=dst, destination_offset=0, size=4,
+)`
+    };
+
+    const codeEl = document.getElementById("case-code");
+    const outEl = document.getElementById("case-out");
+
+    try {
+      const mod = await import("./engine/moonwgpu.js");
+      function execCase(key) {
+        if (codeEl) codeEl.textContent = SNIPPETS[key] || SNIPPETS.copy_map;
+        const res = JSON.parse(mod.run_monolith(key));
+        if (outEl) {
+          outEl.classList.toggle("is-refused", !res.ok);
+          outEl.textContent = `[${res.stage}]\n\n${res.log}`;
+        }
+      }
+      document.querySelectorAll("[data-case]").forEach((b) => {
+        b.addEventListener("click", () => execCase(b.dataset.case));
+      });
+      execCase("copy_map");
+    } catch (_) {
+      if (outEl) outEl.textContent = "Build docs/engine/moonwgpu.js to run the live WebGPU core.";
+    }
+  </script>
 </body>
 </html>

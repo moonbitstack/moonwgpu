@@ -1,0 +1,12 @@
+import {
+  "moonbitstack/moonwgpu",
+  "moonbitstack/moonwgpu/core",
+  "moonbitstack/moonwgpu/hal/memory",
+  "moonbitstack/moonwgpu/types",
+}
+
+options(
+  link: { "js": { "format": "esm" } },
+)
+
+pkgtype(kind: "foreign_library")
