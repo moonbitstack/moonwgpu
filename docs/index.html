@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>moonwgpu</title>
+  <link rel="icon" href="./assets/logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles/theme.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar slab">
+      <a class="brand" href="#">
+        <img src="./assets/logo.svg" alt="moonwgpu" />
+        <span>moonwgpu</span>
+      </a>
+      <div class="controls">
+        <button class="pill" data-theme-btn="system" data-zh="跟随系统" data-en="System">跟随系统</button>
+        <button class="pill" data-theme-btn="light" data-zh="浅色" data-en="Light">浅色</button>
+        <button class="pill" data-theme-btn="dark" data-zh="暗色" data-en="Dark">暗色</button>
+        <button class="pill" data-theme-btn="scheduled" data-zh="定时" data-en="Scheduled">定时</button>
+        <button class="pill" data-lang-btn="zh">中文</button>
+        <button class="pill" data-lang-btn="en">EN</button>
+      </div>
+    </header>
+
+    <section class="hero slab">
+      <div>
+        <h1>moonwgpu</h1>
+        <p data-zh="纯 MoonBit 本土化的 WebGPU 规范实现：types 零依赖推导、core 资源状态校验、hal/vulkan 与浏览器 navigator.gpu 双路落地。" data-en="Native MoonBit WebGPU implementation: zero-dep types, core validation, hal/vulkan, and browser navigator.gpu.">纯 MoonBit 本土化的 WebGPU 规范实现：types 零依赖推导、core 资源状态校验、hal/vulkan 与浏览器 navigator.gpu 双路落地。</p>
+        <div class="stats">
+          <span class="stat"><span data-zh="版本：" data-en="Version: ">版本：</span><strong id="mod-version">-</strong></span>
+          <span class="stat"><span data-zh="子包：" data-en="Packages: ">子包：</span><strong id="pkg-count">-</strong></span>
+          <span class="stat"><span data-zh="公开项：" data-en="API: ">公开项：</span><strong id="api-count">-</strong></span>
+        </div>
+      </div>
+      <div style="text-align:center;">
+        <img src="./assets/logo.svg" alt="moonwgpu monolith" width="160" height="160" />
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="card slab">
+        <h3 data-zh="types 与 core 校验" data-en="types & core Validation">types 与 core 校验</h3>
+        <p data-zh="严格对齐 WebGPU 规范与 CTS 校验规则，句柄资源显式登记与销毁。" data-en="WebGPU specification descriptors, explicit Hub lifecycle, and CTS-aligned validation.">严格对齐 WebGPU 规范与 CTS 校验规则，句柄资源显式登记与销毁。</p>
+      </article>
+      <article class="card slab">
+        <h3 data-zh="hal/vulkan 与 memory" data-en="hal/vulkan & memory">hal/vulkan 与 memory</h3>
+        <p data-zh="动态加载 Vulkan C 桩并支持动态渲染，配合无 GPU 的 hal/memory 参照后端在 CI 实测全绿。" data-en="Dynamic Vulkan loader with dynamic rendering alongside the CPU hal/memory reference backend.">动态加载 Vulkan C 桩并支持动态渲染，配合无 GPU 的 hal/memory 参照后端在 CI 实测全绿。</p>
+      </article>
+      <article class="card slab">
+        <h3 data-zh="web 浏览器通路" data-en="Browser WebGPU">web 浏览器通路</h3>
+        <p data-zh="直连 navigator.gpu 与异步 Promise 桥接，桌面与浏览器共用同一套资源与管线抽象。" data-en="Direct navigator.gpu binding sharing the same Device, Queue, and Pipeline API.">直连 navigator.gpu 与异步 Promise 桥接，桌面与浏览器共用同一套资源与管线抽象。</p>
+      </article>
+    </section>
+
+    <section class="workshop slab">
+      <h2 data-zh="API 索引" data-en="API Reference">API 索引</h2>
+      <div class="api-controls">
+        <input id="api-search" class="api-search" type="search" placeholder="Filter symbols..." />
+      </div>
+      <div id="api-list" class="api-list"></div>
+    </section>
+  </div>
+  <script src="./scripts/site.js"></script>
+</body>
+</html>
