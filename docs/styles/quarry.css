@@ -560,6 +560,8 @@ html[data-resolved-theme="dark"] .stratum:nth-child(3) .stratum-plate {
 
 .closing-emblem .micro {
   margin-top: 1.1rem;
+  max-width: 210px;
+  line-height: 1.7;
 }
 
 .closing-text {
