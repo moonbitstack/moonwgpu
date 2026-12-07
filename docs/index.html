@@ -191,6 +191,7 @@
           <button class="chip" type="button" data-case="copy_map" aria-pressed="true" data-en="01 Write → copy → map" data-zh="01 写入 → 拷贝 → 映射">01 Write → copy → map</button>
           <button class="chip" type="button" data-case="invalid_usage" data-en="02 Usage conflict" data-zh="02 用途冲突">02 Usage conflict</button>
           <button class="chip" type="button" data-case="unaligned_copy" data-en="03 Unaligned copy" data-zh="03 非对齐拷贝">03 Unaligned copy</button>
+          <button class="chip" type="button" data-case="out_of_bounds" data-en="04 Out of bounds" data-zh="04 越界拷贝">04 Out of bounds</button>
         </div>
       </div>
 
@@ -296,13 +297,20 @@ device.create_buffer(descriptor=@types.BufferDescriptor::new(
       unaligned_copy: `// Copy offsets and sizes are multiples of four bytes
 let enc = device.create_command_encoder()
 enc.copy_buffer_to_buffer(source=src, source_offset=3,
-  destination=dst, destination_offset=0, size=4)`
+  destination=dst, destination_offset=0, size=4)
+device.queue().submit(command_buffers=[enc.finish()])`,
+      out_of_bounds: `// Sixteen bytes from offset eight run past a 16-byte source
+let enc = device.create_command_encoder()
+enc.copy_buffer_to_buffer(source=src, source_offset=8,
+  destination=dst, destination_offset=0, size=16)
+device.queue().submit(command_buffers=[enc.finish()])`
     };
 
     const CLAUSES = {
       copy_map: ["A 16-byte copy recorded, submitted and mapped back: the bytes return exactly as written.", "记录 16 字节拷贝、提交并映射回读：字节原样返回。"],
       invalid_usage: ["Usage validation: MAP_READ and STORAGE cannot share a buffer, so creation is refused before any host call.", "用途校验：MAP_READ 与 STORAGE 不能共存于同一缓冲，创建立即被拒绝，未触达宿主。"],
-      unaligned_copy: ["Offset validation: a copy offset of 3 bytes breaks the four-byte rule and is refused during recording.", "偏移校验：3 字节的拷贝偏移违反四字节规则，在录制阶段即被拒绝。"]
+      unaligned_copy: ["Offset validation: a copy offset of 3 bytes breaks the four-byte rule; the command buffer is refused at submission.", "偏移校验：3 字节的拷贝偏移违反四字节规则；提交命令缓冲时被拒绝。"],
+      out_of_bounds: ["Bounds validation: eight plus sixteen runs past a 16-byte source; the command buffer is refused at submission.", "边界校验：8 加 16 越出 16 字节的源缓冲；提交命令缓冲时被拒绝。"]
     };
 
     const codeEl = document.getElementById("case-code");
@@ -344,7 +352,8 @@ enc.copy_buffer_to_buffer(source=src, source_offset=3,
         const on = document.querySelector("[data-case][aria-pressed='true']");
         if (on) clauseEl.textContent = CLAUSES[on.dataset.case][lang()];
       });
-      execCase("copy_map");
+      const fromUrl = new URLSearchParams(location.search).get("case");
+      execCase(SNIPPETS[fromUrl] ? fromUrl : "copy_map");
     } catch (_) {
       codeEl.textContent = SNIPPETS.copy_map;
       writeOut("Build docs/engine/moonwgpu.js to run the live core.");

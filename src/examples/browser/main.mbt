@@ -60,7 +60,32 @@ fn run_unaligned(device : @moonwgpu.Device) -> Unit raise @core.Refused {
     destination_offset=0,
     size=4,
   )
-  ignore(enc.finish())
+  device.queue().submit(command_buffers=[enc.finish()])
+}
+
+///|
+fn run_out_of_bounds(device : @moonwgpu.Device) -> Unit raise @core.Refused {
+  let src = device.create_buffer(
+    descriptor=@types.BufferDescriptor::new(
+      size=16,
+      usage=@types.BufferUsages::copy_src(),
+    ),
+  )
+  let dst = device.create_buffer(
+    descriptor=@types.BufferDescriptor::new(
+      size=16,
+      usage=@types.BufferUsages::copy_dst(),
+    ),
+  )
+  let enc = device.create_command_encoder()
+  enc.copy_buffer_to_buffer(
+    source=src,
+    source_offset=8,
+    destination=dst,
+    destination_offset=0,
+    size=16,
+  )
+  device.queue().submit(command_buffers=[enc.finish()])
 }
 
 ///|
@@ -105,6 +130,20 @@ pub fn run_monolith(scenario : String) -> String {
     }
     "unaligned_copy" => {
       let res = Ok(run_unaligned(device)) catch { e => Err(e) }
+      match res {
+        Ok(_) => "{\"ok\":true,\"stage\":\"unexpected\",\"log\":\"ok\"}"
+        Err(refused) => {
+          let j : Json = {
+            "ok": Json::boolean(false),
+            "stage": Json::string("moonwgpu/core · copy_buffer_to_buffer"),
+            "log": Json::string(refused.message()),
+          }
+          j.stringify()
+        }
+      }
+    }
+    "out_of_bounds" => {
+      let res = Ok(run_out_of_bounds(device)) catch { e => Err(e) }
       match res {
         Ok(_) => "{\"ok\":true,\"stage\":\"unexpected\",\"log\":\"ok\"}"
         Err(refused) => {
