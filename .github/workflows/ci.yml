@@ -198,3 +198,8 @@ jobs:
       # checks it, and removes it again.
       - name: the code in the docs compiles
         run: python3 scripts/check_snippets.py
+
+      # The pages are hand-drawn, so the rules that keep them from decaying into
+      # generic boxes are checked rather than remembered.
+      - name: the site holds its own rules
+        run: python3 scripts/check_site.py

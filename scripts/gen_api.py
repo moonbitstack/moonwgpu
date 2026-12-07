@@ -77,41 +77,50 @@ def parse_mbti(mbti_path: pathlib.Path):
 
 def main():
     mod_name, version = read_meta()
+    short = mod_name.rsplit("/", 1)[-1]
     src = ROOT / "src"
     packages = []
-    for mbti in sorted(src.rglob("pkg.generated.mbti")):
+    mbtis = sorted(src.rglob("pkg.generated.mbti"), key=lambda m: (m.parent != src, m.parent.as_posix()))
+    for mbti in mbtis:
         rel = mbti.parent.relative_to(src).as_posix()
         if "examples" in rel.split("/") or "internal" in rel.split("/"):
             continue
         pkg_name = mod_name if rel == "." else f"{mod_name}/{rel}"
+        leaf = short if rel == "." else rel
         slug = "pkg-root" if rel == "." else "pkg-" + rel.replace("/", "-")
         docs = collect_docs(mbti.parent)
         entries = parse_mbti(mbti)
-        packages.append((pkg_name, slug, entries, docs))
+        packages.append((pkg_name, leaf, slug, entries, docs))
 
-    total_items = sum(len(e) for _, _, e, _ in packages)
-    nav_html = "\n        ".join(
-        f'<a href="#{slug}">{html.escape(pkg_name.split("moonbitstack/")[-1])} <small>({len(entries)})</small></a>'
-        for pkg_name, slug, entries, _ in packages
+    total_items = sum(len(e) for _, _, _, e, _ in packages)
+    nav_html = "\n          ".join(
+        f'<a href="#{slug}"><b>{i:02d}</b><span>{html.escape(leaf)}</span><small>{len(entries)}</small></a>'
+        for i, (_, leaf, slug, entries, _) in enumerate(packages, 1)
     )
 
     sec_parts = []
-    for pkg_name, slug, entries, docs in packages:
+    for i, (pkg_name, leaf, slug, entries, docs) in enumerate(packages, 1):
         rows = []
         for item in entries:
             sig = html.escape("\n".join(item["lines"]), quote=False)
             doc = docs.get(item["key"], "")
-            doc_html = f'\n            <p class="decl-doc">{html.escape(doc, quote=False)}</p>' if doc else ""
+            doc_html = (
+                f'\n          <p class="decl-doc">{html.escape(doc, quote=False)}</p>' if doc else ""
+            )
             rows.append(
-                f'          <div class="decl-stone">\n'
-                f'            <pre class="decl-sig" data-nocheck>{sig}</pre>{doc_html}\n'
-                f"          </div>"
+                f'        <div class="decl">\n'
+                f'          <pre class="decl-sig" data-nocheck>{sig}</pre>{doc_html}\n'
+                f"        </div>"
             )
         sec_parts.append(
-            f'        <section class="quarry-block" data-pkg="{html.escape(pkg_name)}" id="{slug}">\n'
-            f'          <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--ink);padding-bottom:0.5rem;margin-bottom:0.8rem"><h2 style="margin:0;font-size:1.05rem">{html.escape(pkg_name)}</h2><span class="chisel-tag" style="margin:0">{len(entries)} items</span></div>\n'
+            f'      <section class="pkg" id="{slug}" data-pkg="{html.escape(pkg_name)}">\n'
+            f'        <header class="pkg-head">\n'
+            f'          <span class="pkg-index">{i:02d}</span>\n'
+            f'          <h2>{html.escape(pkg_name)}</h2>\n'
+            f'          <span class="micro micro--bare">{len(entries)} items</span>\n'
+            f"        </header>\n"
             + "\n".join(rows)
-            + "\n        </section>"
+            + "\n      </section>"
         )
 
     tpl = TEMPLATE.read_text(encoding="utf-8")
@@ -126,8 +135,9 @@ def main():
 
     if INDEX.exists():
         idx = INDEX.read_text(encoding="utf-8")
-        idx = re.sub(r'(<strong id="m-ver">)[^<]+(</strong>)', rf"\g<1>v{version}\2", idx)
-        idx = re.sub(r'(<strong id="m-pkgs">)[^<]+(</strong>)', rf"\g<1>{len(packages)}\2", idx)
+        idx = re.sub(r'(<strong class="mark-value" id="m-ver">)[^<]+(</strong>)', rf"\g<1>v{version}\2", idx)
+        idx = re.sub(r'(<strong class="mark-value" id="m-pkgs">)[^<]+(</strong>)', rf"\g<1>{len(packages)}\2", idx)
+        idx = re.sub(r'(<strong class="mark-value" id="m-decls">)[^<]+(</strong>)', rf"\g<1>{total_items}\2", idx)
         INDEX.write_text(idx, encoding="utf-8", newline="\n")
 
     print(f"wrote {OUT.relative_to(ROOT)} ({len(packages)} packages, {total_items} declarations)")

@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+# Copyright 2026 Leo Cheng
+# SPDX-License-Identifier: Apache-2.0
+"""Check the site as a set of rules rather than by eye.
+
+The pages are hand-written art direction, so the things that keep them honest
+are mechanical: the language and theme hooks every page must carry, the rules
+that keep the surface from decaying into ordinary boxes (no rounded corners, no
+browser scrollbars, no stray colour bars), the absence of emoji where a word
+belongs, and a reference page that really lists every public declaration.
+"""
+
+from __future__ import annotations
+
+import html
+import pathlib
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+PAGES = ["index.html", "guide.html", "api.html"]
+STYLES = ["stone.css", "quarry.css", "pages.css"]
+
+EMOJI = re.compile(
+    "[\U0001f000-\U0001faff\U00002600-\U000027bf\U0001f1e6-\U0001f1ff\u2b00-\u2bff\ufe0f]"
+)
+RADIUS = re.compile(r"border-radius\s*:\s*([^;}]+)")
+SCROLLBAR = re.compile(r"scrollbar-(?:width|color)\s*:")
+
+failures: list[str] = []
+
+
+def fail(message: str) -> None:
+    failures.append(message)
+
+
+def read(path: pathlib.Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def supports_block(text: str, marker: str) -> tuple[int, int]:
+    start = text.find(marker)
+    if start < 0:
+        return (-1, -1)
+    depth = 0
+    for index in range(start, len(text)):
+        if text[index] == "{":
+            depth += 1
+        elif text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return (start, index + 1)
+    return (start, len(text))
+
+
+def check_pages() -> None:
+    for name in PAGES:
+        path = DOCS / name
+        if not path.is_file():
+            fail(f"docs/{name} is missing")
+            continue
+        text = read(path)
+        if "<!doctype html>" not in text:
+            fail(f"docs/{name}: no doctype")
+        if '<html lang="en">' not in text:
+            fail(f"docs/{name}: the document language must start as English")
+        if 'name="viewport"' not in text:
+            fail(f"docs/{name}: no viewport meta")
+        if 'rel="icon"' not in text or "./assets/logo.svg" not in text:
+            fail(f"docs/{name}: the mark is not used as the favicon")
+        for style in STYLES:
+            if f"./styles/{style}" not in text:
+                fail(f"docs/{name}: stylesheet {style} is not linked")
+        if "./scripts/quarry.js" not in text:
+            fail(f"docs/{name}: the site script is not loaded")
+        if 'id="lang-toggle"' not in text or 'id="q-theme-trigger"' not in text:
+            fail(f"docs/{name}: the language or material control is missing")
+        if 'id="quarry-menu"' not in text or 'id="q-tz"' not in text:
+            fail(f"docs/{name}: the theme drawer or the timezone selector is missing")
+        for target in ("./", "./guide.html", "./api.html"):
+            if f'href="{target}"' not in text:
+                fail(f"docs/{name}: navigation is missing {target}")
+        if "github.com/moonbitstack/moonwgpu" not in text:
+            fail(f"docs/{name}: no way back to the repository")
+        if "style=" in text:
+            fail(f"docs/{name}: inline styles belong in the stylesheets")
+        if EMOJI.search(text):
+            fail(f"docs/{name}: emoji are not part of this type system")
+
+
+def check_styles() -> None:
+    for name in STYLES:
+        path = DOCS / "styles" / name
+        if not path.is_file():
+            fail(f"docs/styles/{name} is missing")
+            continue
+        text = read(path)
+        if EMOJI.search(text):
+            fail(f"docs/styles/{name}: emoji in a stylesheet")
+        for value in RADIUS.findall(text):
+            if value.strip() not in ("0", "0 !important"):
+                fail(f"docs/styles/{name}: rounded corners are not part of the material ({value.strip()})")
+        span = supports_block(text, "@supports not selector(::-webkit-scrollbar)")
+        for match in SCROLLBAR.finditer(text):
+            if not (span[0] <= match.start() < span[1]):
+                fail(f"docs/styles/{name}: standard scrollbar properties outside the fallback block")
+                break
+        if "border-left:" in text or "border-top:" in text:
+            fail(f"docs/styles/{name}: a single-sided colour bar is not how this site divides space")
+
+    joined = "\n".join(read(DOCS / "styles" / name) for name in STYLES)
+    if "@media (width <= 390px)" not in joined:
+        fail("docs/styles: the narrow-phone breakpoint is missing")
+    if "@media (width <= 860px)" not in joined:
+        fail("docs/styles: the single-column breakpoint is missing")
+
+    stone = read(DOCS / "styles" / "stone.css")
+    if "font-variant-ligatures: no-contextual" not in stone:
+        fail("docs/styles/stone.css: code ligatures are not disabled")
+    if "user-select: none" not in stone:
+        fail("docs/styles/stone.css: the page is still selectable")
+    if not re.search(r"pre,\s*code[^{]*\{[^}]*user-select:\s*text", stone):
+        fail("docs/styles/stone.css: code cannot be selected even where it should be")
+    if "prefers-reduced-motion" not in read(DOCS / "styles" / "pages.css"):
+        fail("docs/styles/pages.css: motion is not reduced politely")
+
+
+def check_mark() -> None:
+    path = DOCS / "assets" / "logo.svg"
+    if not path.is_file():
+        fail("docs/assets/logo.svg is missing")
+        return
+    text = read(path)
+    try:
+        ET.fromstring(text)
+    except ET.ParseError as error:
+        fail(f"docs/assets/logo.svg is not well-formed: {error}")
+        return
+    if 'xmlns="http://www.w3.org/2000/svg"' not in text:
+        fail("docs/assets/logo.svg: no xmlns, so it will not render as an image")
+    if "viewBox" not in text:
+        fail("docs/assets/logo.svg: no viewBox")
+    if not re.search(r'd="[^"]*C[^"]*"', text):
+        fail("docs/assets/logo.svg: the mark has no continuous curve in it")
+    if re.search(r"<rect[^>]*width=\"128\"", text):
+        fail("docs/assets/logo.svg: a square plate is not this mark")
+    readme = read(ROOT / "README.md")
+    if "docs/assets/logo.svg" not in readme:
+        fail("README.md: the mark is not shown")
+
+
+def check_reference() -> None:
+    """Every public declaration of every package has to be on the reference page."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import gen_api  # noqa: E402  (the generator owns the parsing rules)
+
+    page = read(DOCS / "api.html")
+    packages = 0
+    declarations = 0
+    for mbti in sorted((ROOT / "src").rglob("pkg.generated.mbti")):
+        rel = mbti.parent.relative_to(ROOT / "src").as_posix()
+        if "examples" in rel.split("/") or "internal" in rel.split("/"):
+            continue
+        packages += 1
+        for entry in gen_api.parse_mbti(mbti):
+            declarations += 1
+            first = html.escape(entry["lines"][0], quote=False)
+            if first not in page:
+                fail(f"docs/api.html: {rel} declares `{entry['lines'][0][:60]}` but the page omits it")
+    if f"{declarations} declarations" not in page:
+        fail(f"docs/api.html: the header does not report the {declarations} declarations it lists")
+    if f"{packages} packages" not in page:
+        fail(f"docs/api.html: the header does not report the {packages} packages it lists")
+    print(f"reference: {packages} packages, {declarations} declarations")
+
+
+def check_workflows() -> None:
+    docs = read(ROOT / ".github" / "workflows" / "docs.yml")
+    if "scripts/check_site.py" not in docs:
+        fail(".github/workflows/docs.yml: the site rules are not checked before deploying")
+    ci = read(ROOT / ".github" / "workflows" / "ci.yml")
+    if "scripts/check_site.py" not in ci:
+        fail(".github/workflows/ci.yml: the site rules are not checked")
+
+
+def main() -> int:
+    check_pages()
+    check_styles()
+    check_mark()
+    check_reference()
+    check_workflows()
+    if failures:
+        for message in failures:
+            print(f"site: {message}", file=sys.stderr)
+        return 1
+    print("site: pages, material, mark and reference all hold")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
