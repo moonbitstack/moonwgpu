@@ -68,17 +68,33 @@
 }
 
 .hero-title {
-  font-size: clamp(2.5rem, 5.9vw, 5.1rem);
+  font-size: clamp(2.35rem, 5.1vw, 4.5rem);
   margin: clamp(20px, 3vw, 38px) 0 0;
-  max-width: 15ch;
+  max-width: 13ch;
 }
 
 .hero-title span {
   display: block;
 }
 
-.hero-title span + span {
-  padding-left: clamp(18px, 4vw, 62px);
+/* the line under the title is a caption, in the manner of the plate's other
+   captions: a short rule, then the words, cut one size down */
+.hero-title .hero-sub {
+  margin-top: clamp(10px, 1.2vw, 16px);
+  font-size: clamp(1rem, 1.7vw, 1.4rem);
+  letter-spacing: 0.1em;
+  line-height: 1.2;
+  color: var(--ink-2);
+}
+
+.hero-title .hero-sub::before {
+  content: "";
+  display: inline-block;
+  width: 2.4em;
+  height: 1px;
+  margin-right: 0.6em;
+  vertical-align: 0.3em;
+  background-color: var(--line);
 }
 
 .hero-title em {
