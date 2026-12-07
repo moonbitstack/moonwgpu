@@ -310,6 +310,7 @@
 }
 
 .decl-sig {
+  position: relative;
   margin: 0;
   padding: 0.62rem 0.8rem;
   background-color: color-mix(in srgb, var(--face-hi) 52%, transparent);
@@ -323,9 +324,29 @@
   clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
 }
 
+/* Hover cuts a groove under the signature rather than lighting its left edge:
+   a line whose two ends are drawn back a little, the short edge up. */
+.decl-sig::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 0;
+  height: 3px;
+  background-color: var(--ochre);
+  clip-path: polygon(13px 0, calc(100% - 13px) 0, 100% 100%, 0 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms linear;
+}
+
 .decl:hover .decl-sig {
   background-color: color-mix(in srgb, var(--face-hi) 74%, transparent);
-  box-shadow: inset 3px 0 0 var(--ochre), inset 0 1px 0 var(--face-hi), inset 0 -1px 0 var(--line);
+  box-shadow: inset 0 1px 0 var(--face-hi), inset 0 -1px 0 var(--line);
+}
+
+.decl:hover .decl-sig::after {
+  opacity: 1;
 }
 
 .decl-doc {
