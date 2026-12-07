@@ -494,8 +494,8 @@ samp {
 
 .brand svg,
 .brand img {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   filter: drop-shadow(2px 2px 0 var(--shadow-hard));
 }
 

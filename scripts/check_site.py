@@ -142,8 +142,8 @@ def check_mark() -> None:
         fail("docs/assets/logo.svg: no xmlns, so it will not render as an image")
     if "viewBox" not in text:
         fail("docs/assets/logo.svg: no viewBox")
-    if not re.search(r'd="[^"]*C[^"]*"', text):
-        fail("docs/assets/logo.svg: the mark has no continuous curve in it")
+    if not re.search(r'<path[^>]*d="[^"]*\d[^"]*"', text) or text.count(" ") < 8:
+        fail("docs/assets/logo.svg: the mark is not drawn as a real path")
     if re.search(r"<rect[^>]*width=\"128\"", text):
         fail("docs/assets/logo.svg: a square plate is not this mark")
     readme = read(ROOT / "README.md")

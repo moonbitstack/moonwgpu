@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/logo.svg" alt="moonwgpu: one block, one cut" width="104" height="104" />
+<img src="docs/assets/logo.svg" alt="moonwgpu: the letter W cut in stone" width="104" height="104" />
 
 # moonwgpu
 
