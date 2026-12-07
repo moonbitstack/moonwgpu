@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="4 12 120 100" role="img" aria-label="moonwgpu">
   <title>moonwgpu</title>
   <defs><path id="w" d="M20 30 L46 98 L64 58 L82 98 L108 30"/></defs>
-  <!-- one letter, dressed in stone: a lit arris, a face turned away, the dressed face between them -->
-  <use href="#w" fill="none" stroke="#f2ecdb" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter" transform="translate(-2.6 -3)"/>
-  <use href="#w" fill="none" stroke="#3b352c" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter" transform="translate(4 5)"/>
-  <use href="#w" fill="none" stroke="#827865" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter"/>
+  <!-- One letter, dressed in stone. Read it outward from the light: the arris the
+       chisel leaves along the upper left, the face it dresses flat, and the side
+       that turns away, taking the shadow with it. -->
+  <use href="#w" fill="none" stroke="#332e27" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter" transform="translate(5.6 6.2)"/>
+  <use href="#w" fill="none" stroke="#f2ecdb" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter" transform="translate(-2.6 -2.9)"/>
+  <use href="#w" fill="none" stroke="#8a8070" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter"/>
 </svg>

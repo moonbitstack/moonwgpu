@@ -144,8 +144,12 @@ def check_mark() -> None:
         fail("docs/assets/logo.svg: no viewBox")
     if not re.search(r'<path[^>]*d="[^"]*\d[^"]*"', text) or text.count(" ") < 8:
         fail("docs/assets/logo.svg: the mark is not drawn as a real path")
-    if re.search(r"<rect[^>]*width=\"128\"", text):
-        fail("docs/assets/logo.svg: a square plate is not this mark")
+    for tag in re.findall(r"<rect[^>]*>", text):
+        if 'mask="url(#' not in tag:
+            fail("docs/assets/logo.svg: a plate behind the mark is not this mark")
+    planes = {colour.lower() for colour in re.findall(r'stroke="(#[0-9a-fA-F]{6})"', text)}
+    if len(planes) < 3:
+        fail(f"docs/assets/logo.svg: {len(planes)} stone value(s); a carved letter has an arris, a face and a side")
     readme = read(ROOT / "README.md")
     if "docs/assets/logo.svg" not in readme:
         fail("README.md: the mark is not shown")
