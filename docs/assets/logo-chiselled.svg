@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="5 21 120 100" role="img" aria-label="moonwgpu">
+  <title>moonwgpu, chiselled at both tips</title>
+  <defs>
+    <path id="w" d="M20 30 L46 98 L64 58 L82 98 L108 30"/>
+    <!-- a 45 degree facet across each outer tip, cut once with the chisel -->
+    <clipPath id="tips"><polygon points="4,48 40,12 88,12 124,48 124,112 4,112"/></clipPath>
+  </defs>
+  <g clip-path="url(#tips)">
+    <use href="#w" fill="none" stroke="#332e27" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter" transform="translate(5.6 6.2)"/>
+    <use href="#w" fill="none" stroke="#f2ecdb" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter" transform="translate(-2.6 -2.9)"/>
+    <use href="#w" fill="none" stroke="#8a8070" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter"/>
+  </g>
+</svg>

@@ -128,28 +128,39 @@ def check_styles() -> None:
 
 
 def check_mark() -> None:
-    path = DOCS / "assets" / "logo.svg"
-    if not path.is_file():
-        fail("docs/assets/logo.svg is missing")
-        return
-    text = read(path)
-    try:
-        ET.fromstring(text)
-    except ET.ParseError as error:
-        fail(f"docs/assets/logo.svg is not well-formed: {error}")
-        return
-    if 'xmlns="http://www.w3.org/2000/svg"' not in text:
-        fail("docs/assets/logo.svg: no xmlns, so it will not render as an image")
-    if "viewBox" not in text:
-        fail("docs/assets/logo.svg: no viewBox")
-    if not re.search(r'<path[^>]*d="[^"]*\d[^"]*"', text) or text.count(" ") < 8:
-        fail("docs/assets/logo.svg: the mark is not drawn as a real path")
-    for tag in re.findall(r"<rect[^>]*>", text):
-        if 'mask="url(#' not in tag:
-            fail("docs/assets/logo.svg: a plate behind the mark is not this mark")
-    planes = {colour.lower() for colour in re.findall(r'stroke="(#[0-9a-fA-F]{6})"', text)}
-    if len(planes) < 3:
-        fail(f"docs/assets/logo.svg: {len(planes)} stone value(s); a carved letter has an arris, a face and a side")
+    """Both marks obey the same rules: no plate, real paths, at least three stone values."""
+    texts = {}
+    for name in ("logo.svg", "logo-chiselled.svg"):
+        path = DOCS / "assets" / name
+        if not path.is_file():
+            fail(f"docs/assets/{name} is missing")
+            return
+        text = read(path)
+        texts[name] = text
+        try:
+            ET.fromstring(text)
+        except ET.ParseError as error:
+            fail(f"docs/assets/{name} is not well-formed: {error}")
+            return
+        if 'xmlns="http://www.w3.org/2000/svg"' not in text:
+            fail(f"docs/assets/{name}: no xmlns, so it will not render as an image")
+        if "viewBox" not in text:
+            fail(f"docs/assets/{name}: no viewBox")
+        if not re.search(r'<path[^>]*d="[^"]*\d[^"]*"', text) or text.count(" ") < 8:
+            fail(f"docs/assets/{name}: the mark is not drawn as a real path")
+        for tag in re.findall(r"<rect[^>]*>", text):
+            if 'mask="url(#' not in tag:
+                fail(f"docs/assets/{name}: a plate behind the mark is not this mark")
+        planes = {colour.lower() for colour in re.findall(r'stroke="(#[0-9a-fA-F]{6})"', text)}
+        if len(planes) < 3:
+            fail(f"docs/assets/{name}: {len(planes)} stone value(s); a carved letter has an arris, a face and a side")
+
+    if texts["logo.svg"] == texts["logo-chiselled.svg"]:
+        fail("docs/assets/logo-chiselled.svg: the cut variant is a copy of the plain mark, so one in five is a lie")
+    if "logo-chiselled.svg" not in read(DOCS / "scripts" / "quarry.js"):
+        fail("docs/scripts/quarry.js: the cut variant exists but nothing ever shows it")
+    if "Math.random() < 0.2" not in read(DOCS / "scripts" / "quarry.js"):
+        fail("docs/scripts/quarry.js: the cut variant is not rolled one visit in five")
     readme = read(ROOT / "README.md")
     if "docs/assets/logo.svg" not in readme:
         fail("README.md: the mark is not shown")

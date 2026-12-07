@@ -496,6 +496,7 @@ samp {
 .brand img {
   width: 38px;
   height: 38px;
+  transform: translateY(-1.5px);
   filter: drop-shadow(2px 2px 0 var(--shadow-hard));
 }
 

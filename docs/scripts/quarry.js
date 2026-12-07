@@ -296,7 +296,33 @@
     });
   };
 
+  /* ---------- the cut mark ----------
+     One visit in five the letter is chiselled at both tips. The roll is kept in
+     sessionStorage, so a reader either sees the plain block all the way through
+     or keeps the cut one from page to page, and never has it change underfoot. */
+  const MARK_KEY = "moonwgpu_mark";
+  const CUT_MARK = "./assets/logo-chiselled.svg";
+
+  const dressMark = () => {
+    let roll;
+    try {
+      roll = sessionStorage.getItem(MARK_KEY);
+      if (roll === null) {
+        roll = Math.random() < 0.2 ? "cut" : "plain";
+        sessionStorage.setItem(MARK_KEY, roll);
+      }
+    } catch (_) {
+      roll = Math.random() < 0.2 ? "cut" : "plain";
+    }
+    if (roll !== "cut") return;
+    document.querySelectorAll('img[src$="assets/logo.svg"]').forEach((img) => {
+      img.src = CUT_MARK;
+      if (img.alt) img.alt = "moonwgpu: the letter W, chiselled at both tips";
+    });
+  };
+
   document.addEventListener("DOMContentLoaded", () => {
+    dressMark();
     wireControls();
     wireRail();
     wireFilter();
