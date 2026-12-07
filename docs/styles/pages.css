@@ -398,6 +398,16 @@
 }
 
 @media (width <= 860px) {
+  .hero-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(18px, 4vw, 28px);
+  }
+  .hero-index ol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: clamp(18px, 4vw, 34px);
+  }
+
   body {
     background-attachment: scroll;
   }

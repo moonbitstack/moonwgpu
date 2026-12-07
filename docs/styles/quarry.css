@@ -64,13 +64,72 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.9rem 1.6rem;
-  margin-bottom: auto;
 }
 
+/* The head of the plate carries the name on the left and, on the right, the
+   objects that name covers: a title page with its contents beside it, so the
+   stone above the copy is set rather than left vacant. */
+.hero-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(148px, 210px);
+  gap: clamp(18px, 2.6vw, 40px);
+  align-items: start;
+  margin-top: clamp(26px, 4vw, 60px);
+}
+
+/* The title is cut over two courses, the way a lintel carries a name: the word
+   of the specification, then the word of its kind. */
 .hero-title {
-  font-size: clamp(2.35rem, 5.1vw, 4.5rem);
-  margin: clamp(20px, 3vw, 38px) 0 0;
-  max-width: 13ch;
+  font-size: clamp(2.5rem, 5.9vw, 5.2rem);
+  line-height: 0.9;
+  margin: 0;
+  max-width: none;
+}
+
+.hero-index {
+  min-width: 0;
+  padding-top: 0.35rem;
+}
+
+.hero-index-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 0.7rem;
+}
+
+.hero-index ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hero-index li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.3rem 0 0.26rem;
+  background-image: linear-gradient(to bottom, var(--line-soft) 0 1px, transparent 1px);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 100% 1px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+}
+
+.hero-index b {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  color: var(--ochre);
+  opacity: 0.85;
 }
 
 .hero-title span {
@@ -104,9 +163,9 @@
 }
 
 .hero-lede {
-  margin: clamp(18px, 2.6vw, 30px) 0 0;
-  max-width: 46ch;
-  font-size: clamp(0.95rem, 1.05vw, 1.06rem);
+  margin: clamp(18px, 2.4vw, 28px) 0 0;
+  max-width: 44ch;
+  font-size: clamp(0.98rem, 1.08vw, 1.1rem);
   color: var(--ink-2);
 }
 
@@ -116,8 +175,13 @@
   padding: 0.05em 0.28em;
 }
 
+/* the actions sit on the plate's bottom course, under a cut that runs its width */
 .hero-install {
-  margin-top: clamp(22px, 3vw, 34px);
+  margin-top: auto;
+  padding-top: clamp(14px, 2vh, 22px);
+  background-image: linear-gradient(to bottom, var(--line) 0 1px, transparent 1px);
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -165,7 +229,7 @@
 .sculpt svg {
   width: 100%;
   height: auto;
-  max-height: 720px;
+  max-height: 680px;
   transform-origin: 50% 60%;
 }
 
