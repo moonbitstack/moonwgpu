@@ -511,7 +511,8 @@
     -webkit-text-stroke-width: 1.4px;
   }
   .stratum-num {
-    left: -6px;
+    left: -4px;
+    top: -58px;
   }
   .slot {
     width: 100%;
