@@ -1,0 +1,704 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Archivo:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@600;700&display=swap');
+
+/* ---------- stone tokens ---------- */
+
+:root {
+  color-scheme: light;
+
+  --ground: #b0a99b;
+  --ground-dark: #9a9284;
+  --mass: #d9d2c3;
+  --face: #e4ddce;
+  --face-hi: #f7f2e5;
+  --face-mid: #cfc7b6;
+  --face-lo: #8d8472;
+  --face-deep: #574f40;
+
+  --ink: #14110d;
+  --ink-2: #453e33;
+  --ink-3: #6f6759;
+  --ochre: #a4470a;
+  --ochre-hi: #d0760f;
+  --ochre-soft: #f0b25a;
+
+  --basalt: #12100d;
+  --basalt-2: #1b1815;
+  --chalk: #eae3d3;
+  --chalk-dim: #9c9384;
+
+  --edge-lite: rgba(255, 250, 238, 0.82);
+  --edge-dark: rgba(24, 20, 14, 0.5);
+  --line: rgba(24, 20, 14, 0.2);
+  --line-soft: rgba(24, 20, 14, 0.1);
+  --shadow-hard: rgba(24, 19, 13, 0.5);
+  --shadow-far: rgba(24, 19, 13, 0.14);
+
+  --font-display: "Cinzel", "Noto Serif SC", "Times New Roman", serif;
+  --font-body: "Archivo", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  --sheet: 1340px;
+  --gutter: clamp(16px, 4vw, 52px);
+  --gap: clamp(14px, 1.8vw, 26px);
+  --tick: 1px;
+
+  --sx-top: #f2ecdc;
+  --sx-front: #d6ccb5;
+  --sx-front-2: #c2b79f;
+  --sx-left: #ada289;
+  --sx-slot-lit: #fdfaf0;
+  --sx-slot-dark: #4e4638;
+  --sx-break: #f7f2e4;
+  --sx-chip: #ded3bd;
+  --sx-chip-mid: #bcb19c;
+  --sx-chip-dark: #8f8575;
+  --sx-chip-deep: #7f7666;
+  --sx-arris: #fffdf6;
+  --sx-edge: #3c352b;
+
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='0.42'/%3E%3C/svg%3E");
+  --tooth: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='turbulence' baseFrequency='0.045 0.6' numOctaves='2' seed='7'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23t)' opacity='0.6'/%3E%3C/svg%3E");
+}
+
+html[data-resolved-theme="dark"] {
+  color-scheme: dark;
+
+  --ground: #0a0908;
+  --ground-dark: #060505;
+  --mass: #1e1b18;
+  --face: #272420;
+  --face-hi: #3b3730;
+  --face-mid: #221f1c;
+  --face-lo: #151311;
+  --face-deep: #070606;
+
+  --ink: #efe7d7;
+  --ink-2: #bcb2a2;
+  --ink-3: #8b8173;
+  --ochre: #e08a2e;
+  --ochre-hi: #f4ac48;
+  --ochre-soft: #f7c98a;
+
+  --basalt: #070605;
+  --basalt-2: #0f0d0b;
+  --chalk: #f4eeE0;
+  --chalk-dim: #8e8577;
+
+  --edge-lite: rgba(255, 248, 232, 0.16);
+  --edge-dark: rgba(0, 0, 0, 0.7);
+  --line: rgba(255, 246, 230, 0.16);
+  --line-soft: rgba(255, 246, 230, 0.07);
+  --sx-top: #35312b;
+  --sx-front: #262320;
+  --sx-front-2: #1d1b18;
+  --sx-left: #15130f;
+  --sx-slot-lit: #4b453c;
+  --sx-slot-dark: #090807;
+  --sx-break: #2f2b25;
+  --sx-chip: #2b2721;
+  --sx-chip-mid: #201d19;
+  --sx-chip-dark: #121110;
+  --sx-chip-deep: #0a0908;
+  --sx-arris: rgba(255, 246, 226, 0.5);
+  --sx-edge: #000000;
+
+  --shadow-hard: rgba(0, 0, 0, 0.62);
+  --shadow-far: rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- ground ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-radius: 0;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+  background: var(--ground);
+  color: var(--ink);
+}
+
+html,
+button,
+input,
+textarea,
+select {
+  font-variant-ligatures: no-contextual;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  font-family: var(--font-body);
+  line-height: 1.62;
+  color: var(--ink);
+  background-color: var(--ground);
+  background-image:
+    radial-gradient(90% 60% at 12% -8%, color-mix(in srgb, var(--face-hi) 62%, transparent), transparent 64%),
+    radial-gradient(70% 50% at 96% 4%, color-mix(in srgb, var(--face-lo) 26%, transparent), transparent 70%),
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.026) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.018) 0 1px, transparent 1px 11px),
+    repeating-linear-gradient(180deg, transparent 0 238px, var(--line-soft) 238px 239px),
+    linear-gradient(160deg, var(--ground) 0%, var(--ground-dark) 100%);
+  background-attachment: fixed, fixed, scroll, scroll, scroll, scroll;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote {
+  margin: 0;
+}
+
+img,
+svg {
+  display: block;
+}
+
+code,
+kbd,
+samp {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+
+::selection {
+  background: var(--ochre);
+  color: #fffaf0;
+}
+
+/* ---------- scrollbars: a cut groove with a chiselled gauge ---------- */
+
+@supports selector(::-webkit-scrollbar) {
+  html::-webkit-scrollbar {
+    width: 13px;
+    height: 13px;
+  }
+  html::-webkit-scrollbar-track {
+    background-color: color-mix(in srgb, var(--ground-dark) 78%, var(--ink));
+    background-image: repeating-linear-gradient(180deg, transparent 0 23px, var(--line) 23px 24px);
+  }
+  html::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--face-hi) 72%, var(--face-mid));
+    background-image: repeating-linear-gradient(180deg, transparent 0 6px, var(--line) 6px 7px);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    box-shadow: inset 0 0 0 1px var(--edge-dark);
+  }
+  html.at-top::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  pre::-webkit-scrollbar,
+  .rail::-webkit-scrollbar,
+  .ledger::-webkit-scrollbar,
+  .table::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+  pre::-webkit-scrollbar-track,
+  .rail::-webkit-scrollbar-track,
+  .ledger::-webkit-scrollbar-track,
+  .table::-webkit-scrollbar-track {
+    background-color: color-mix(in srgb, var(--basalt) 82%, var(--face-lo));
+  }
+  pre::-webkit-scrollbar-thumb,
+  .rail::-webkit-scrollbar-thumb,
+  .ledger::-webkit-scrollbar-thumb,
+  .table::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--ochre) 46%, transparent);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  pre:hover::-webkit-scrollbar-thumb,
+  .rail:hover::-webkit-scrollbar-thumb,
+  .ledger:hover::-webkit-scrollbar-thumb,
+  .table:hover::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--ochre-hi) 74%, transparent);
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--face-hi) 72%, var(--face-mid)) var(--ground-dark);
+  }
+  html.at-top {
+    scrollbar-color: transparent var(--ground-dark);
+  }
+  pre,
+  .rail,
+  .ledger,
+  .table {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--ochre) 50%, transparent) transparent;
+  }
+}
+
+/* ---------- the hewn mass primitive ----------
+   A block is one clipped polygon; its bevel is four hard-stopped light bands,
+   so every surface keeps three crisp stone values instead of a soft gradient. */
+
+.mass {
+  --c-tl: 16px;
+  --c-tr: 16px;
+  --c-br: 16px;
+  --c-bl: 16px;
+  --bv: 13px;
+  position: relative;
+  background-color: var(--face);
+  color: var(--ink);
+  background-image:
+    linear-gradient(to bottom, var(--face-hi) 0 var(--bv), transparent var(--bv)),
+    linear-gradient(to right, var(--face-mid) 0 calc(var(--bv) * 0.82), transparent calc(var(--bv) * 0.82)),
+    linear-gradient(to left, color-mix(in srgb, var(--face-lo) 82%, var(--face-deep)) 0 var(--bv), transparent var(--bv)),
+    linear-gradient(to top, var(--face-deep) 0 calc(var(--bv) * 0.66), transparent calc(var(--bv) * 0.66)),
+    var(--grain);
+  background-blend-mode: normal, normal, normal, normal, overlay;
+  clip-path: polygon(
+    var(--c-tl) 0,
+    calc(100% - var(--c-tr)) 0,
+    100% var(--c-tr),
+    100% calc(100% - var(--c-br)),
+    calc(100% - var(--c-br)) 100%,
+    var(--c-bl) 100%,
+    0 calc(100% - var(--c-bl)),
+    0 var(--c-tl)
+  );
+  box-shadow:
+    inset 0 2px 0 var(--edge-lite),
+    inset 2px 0 0 color-mix(in srgb, var(--face-hi) 55%, transparent),
+    inset -2px 0 0 var(--edge-dark),
+    inset 0 -2px 0 var(--edge-dark);
+  filter: drop-shadow(8px 9px 0 var(--shadow-hard)) drop-shadow(22px 24px 0 var(--shadow-far));
+}
+
+.mass--light {
+  --face: var(--mass);
+  --face-hi: color-mix(in srgb, var(--mass) 78%, #fff);
+  --face-mid: color-mix(in srgb, var(--mass) 86%, var(--ink));
+  --face-lo: color-mix(in srgb, var(--mass) 66%, var(--ink));
+}
+
+.mass--ochre {
+  --face: color-mix(in srgb, var(--ochre) 82%, #1a1108);
+  --face-hi: var(--ochre-hi);
+  --face-mid: color-mix(in srgb, var(--ochre) 70%, #2a1608);
+  --face-lo: color-mix(in srgb, var(--ochre) 46%, #150c06);
+  --face-deep: #150c06;
+  --ink: #fff6e6;
+  --ink-2: #ffe9cd;
+  --ink-3: #f3cdaa;
+  --edge-lite: rgba(255, 236, 203, 0.6);
+  --edge-dark: rgba(38, 18, 4, 0.55);
+}
+
+.mass--bare {
+  filter: none;
+  box-shadow: none;
+}
+
+/* letterforms cut into the stone: shadow above, lit lip below */
+.cut {
+  text-shadow:
+    0 -1px 0 color-mix(in srgb, var(--face-deep) 55%, transparent),
+    0 1px 0 color-mix(in srgb, var(--face-hi) 60%, transparent);
+}
+
+.micro {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7em;
+}
+
+.micro::before {
+  content: "";
+  width: 26px;
+  height: 1px;
+  background: currentColor;
+}
+
+.micro--bare::before {
+  display: none;
+}
+
+.display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 0.94;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+}
+
+.numeral {
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 0.8;
+  letter-spacing: -0.03em;
+  color: transparent;
+  -webkit-text-stroke: 2px color-mix(in srgb, var(--ink) 62%, transparent);
+  text-shadow: 0 2px 0 color-mix(in srgb, var(--face-hi) 45%, transparent);
+}
+
+/* chisel-cut horizontal rule with end ticks */
+.rule {
+  position: relative;
+  height: 1px;
+  border: 0;
+  background: var(--line);
+  margin: 0;
+}
+
+.rule::before,
+.rule::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 1px;
+  height: 9px;
+  background: var(--line);
+}
+
+.rule::before {
+  left: 0;
+}
+
+.rule::after {
+  right: 0;
+}
+
+/* ---------- chips, tabs and cartouches ---------- */
+
+.chip {
+  --c: 7px;
+  --bv: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--face);
+  border: 0;
+  padding: 0.52em 0.9em 0.46em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
+  background-image:
+    linear-gradient(to bottom, var(--face-hi) 0 var(--bv), transparent var(--bv)),
+    linear-gradient(to right, var(--face-mid) 0 var(--bv), transparent var(--bv)),
+    linear-gradient(to left, var(--face-lo) 0 var(--bv), transparent var(--bv)),
+    linear-gradient(to top, var(--face-deep) 0 2px, transparent 2px);
+  box-shadow: inset 0 0 0 1px var(--line);
+  filter: drop-shadow(3px 4px 0 var(--shadow-hard));
+  transition: filter 120ms ease, transform 90ms steps(2, end);
+}
+
+.chip:hover {
+  filter: drop-shadow(4px 5px 0 var(--shadow-hard)) brightness(1.05);
+}
+
+.chip:active {
+  transform: translate(2px, 3px);
+  filter: drop-shadow(1px 1px 0 var(--shadow-hard)) brightness(0.93);
+}
+
+.chip[aria-pressed="true"],
+.chip.is-on {
+  background-color: color-mix(in srgb, var(--face) 74%, var(--face-deep));
+  box-shadow: inset 0 2px 3px var(--edge-dark), inset 0 0 0 1px var(--line);
+  color: var(--ink);
+}
+
+.chip svg {
+  width: 13px;
+  height: 13px;
+}
+
+.chip--solid {
+  background-color: var(--ink);
+  background-image:
+    linear-gradient(to bottom, color-mix(in srgb, var(--ink) 76%, #fff) 0 3px, transparent 3px),
+    linear-gradient(to left, rgba(255, 255, 255, 0.07) 0 4px, transparent 4px);
+  color: var(--face-hi);
+}
+
+.chip--ochre {
+  background-color: var(--ochre);
+  background-image:
+    linear-gradient(to bottom, var(--ochre-hi) 0 3px, transparent 3px),
+    linear-gradient(to top, color-mix(in srgb, var(--ochre) 55%, #000) 0 3px, transparent 3px);
+  color: #fff6e8;
+}
+
+/* ---------- lintel ---------- */
+
+.lintel {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background-color: var(--mass);
+  background-image:
+    linear-gradient(to bottom, color-mix(in srgb, var(--mass) 72%, #fff) 0 2px, transparent 2px),
+    linear-gradient(to bottom, transparent 0 calc(100% - 7px), var(--face-hi) calc(100% - 7px)),
+    linear-gradient(to bottom, transparent 0 calc(100% - 5px), var(--face-lo) calc(100% - 5px) calc(100% - 3px), transparent calc(100% - 3px)),
+    linear-gradient(to bottom, transparent 0 calc(100% - 3px), var(--face-deep) calc(100% - 3px)),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.03) 0 1px, transparent 1px 5px),
+    var(--grain);
+  background-blend-mode: normal, normal, normal, normal, normal, overlay;
+  box-shadow:
+    inset 0 1px 0 var(--edge-lite),
+    inset 0 -9px 0 color-mix(in srgb, var(--face-deep) 16%, transparent),
+    0 10px 0 var(--shadow-far);
+}
+
+.lintel-inner {
+  max-width: var(--sheet);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+  height: 70px;
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2.4vw, 40px);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.62rem;
+  flex: none;
+}
+
+.brand svg,
+.brand img {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(2px 2px 0 var(--shadow-hard));
+}
+
+.brand-word {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.02rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-shadow: 0 1px 0 var(--edge-lite);
+}
+
+.brand-seal {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.16em;
+  color: var(--ink-3);
+  border: 1px solid var(--line);
+  padding: 0.2em 0.35em 0.12em;
+  align-self: center;
+}
+
+.lintel-nav {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  margin-left: auto;
+  height: 100%;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 1.05rem;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 color-mix(in srgb, var(--face-hi) 40%, transparent);
+}
+
+.tab:hover {
+  color: var(--ink);
+  background-image: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--face-hi) 26%, transparent));
+}
+
+.tab[aria-current="page"] {
+  color: var(--ink);
+  background-image:
+    linear-gradient(to bottom, color-mix(in srgb, var(--face-deep) 22%, transparent), transparent 58%),
+    linear-gradient(to right, var(--face-lo) 0 2px, transparent 2px),
+    linear-gradient(to left, var(--face-hi) 0 2px, transparent 2px);
+  box-shadow: inset 0 5px 7px -3px var(--edge-dark);
+}
+
+.tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 22px;
+  height: 3px;
+  transform: translateX(-50%);
+  background: var(--ochre);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ochre-hi) 70%, transparent);
+}
+
+.lintel-ctls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  position: relative;
+  margin-left: auto;
+}
+
+.lintel-nav + .lintel-ctls {
+  margin-left: 0;
+}
+
+/* theme menu, a stone drawer pulled out of the lintel */
+.drawer {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 14px);
+  width: 268px;
+  padding: 1rem 1rem 0.95rem;
+  background-color: var(--face);
+  background-image:
+    linear-gradient(to bottom, var(--face-hi) 0 8px, transparent 8px),
+    linear-gradient(to left, var(--face-lo) 0 8px, transparent 8px),
+    var(--tooth);
+  background-blend-mode: normal, normal, overlay;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  box-shadow: inset 0 0 0 1px var(--line);
+  filter: drop-shadow(6px 7px 0 var(--shadow-hard)) drop-shadow(12px 14px 0 var(--shadow-far));
+  display: none;
+  z-index: 60;
+}
+
+.drawer.is-open {
+  display: block;
+}
+
+.drawer-label {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  display: block;
+  margin-bottom: 0.45rem;
+}
+
+.drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 0.85rem;
+}
+
+.drawer-grid .chip {
+  justify-content: center;
+  padding: 0.5em 0.3em 0.44em;
+  font-size: 0.61rem;
+  letter-spacing: 0.08em;
+}
+
+.tz {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--ink);
+  background-color: var(--mass);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 2px 0 var(--edge-dark);
+  padding: 0.42em 0.45em;
+}
+
+
+/* ---------- seating: the block settles as the page opens ---------- */
+
+@keyframes seat {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+.hero-plate {
+  animation: seat 760ms cubic-bezier(0.16, 0.72, 0.24, 1) both;
+}
+
+.sculpt {
+  animation: seat 900ms cubic-bezier(0.16, 0.72, 0.24, 1) 80ms both;
+}
+
+/* ---------- guards ---------- */
+
+html,
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+pre,
+code,
+input,
+textarea,
+[data-selectable] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+button,
+button *,
+nav *,
+.lintel *,
+.plinth *,
+.chip * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+img,
+svg,
+canvas,
+a {
+  -webkit-user-drag: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ochre-hi);
+  outline-offset: 3px;
+}
+
+.grit {
+  mix-blend-mode: multiply;
+}

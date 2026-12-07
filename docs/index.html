@@ -3,182 +3,351 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>moonwgpu — Native WebGPU Specification &amp; Validation Core for MoonBit</title>
-  <meta name="description" content="Pure MoonBit WebGPU API: Instance, Adapter, Device, Queue, spec-complete validation core, in-memory reference HAL, Vulkan HAL, and browser navigator.gpu bridge." />
+  <title>moonwgpu — The WebGPU Specification, Cut in Stone</title>
+  <meta name="description" content="WebGPU for MoonBit: every object and every validation rule of the specification, carved into one surface that runs on Vulkan, in the browser, or in a deterministic in-memory device." />
   <link rel="icon" href="./assets/logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles/stone.css" />
   <link rel="stylesheet" href="./styles/quarry.css" />
+  <link rel="stylesheet" href="./styles/pages.css" />
   <script src="./scripts/quarry.js"></script>
 </head>
 <body>
-  <header class="quarry-lintel">
+  <a class="skip" href="#main">Skip to the stone</a>
+
+  <header class="lintel">
     <div class="lintel-inner">
-      <a class="monolith-brand" href="./" aria-label="moonwgpu home">
-        <img src="./assets/logo.svg" alt="" width="30" height="30" />
-        <span class="monolith-word">moonwgpu</span>
+      <a class="brand" href="./" aria-label="moonwgpu home">
+        <img src="./assets/logo.svg" alt="" width="34" height="34" />
+        <span class="brand-word">moonwgpu</span>
+        <span class="brand-seal">SPEC 01</span>
       </a>
       <nav class="lintel-nav" aria-label="Primary">
-        <a href="./" aria-current="page" data-en="Monolith" data-zh="凿石碑廊">Monolith</a>
-        <a href="./guide.html" data-en="Guide" data-zh="实操指南">Guide</a>
-        <a href="./api.html" data-en="API" data-zh="全量接口">API</a>
+        <a class="tab" href="./" aria-current="page" data-en="Monolith" data-zh="凿石">Monolith</a>
+        <a class="tab" href="./guide.html" data-en="Guide" data-zh="指南">Guide</a>
+        <a class="tab" href="./api.html" data-en="API" data-zh="接口">API</a>
       </nav>
       <div class="lintel-ctls">
-        <button class="quarry-btn" id="q-theme-trigger" type="button" aria-label="Stone material theme">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1 15,8 8,15 1,8" fill="none" stroke="currentColor" stroke-width="1.5"/><polygon points="8,1 15,8 8,15" fill="currentColor"/></svg>
+        <button class="chip" id="q-theme-trigger" type="button" aria-label="Stone material theme" aria-expanded="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><polygon points="8,1 15,8 8,15 1,8" fill="none" stroke="currentColor" stroke-width="1.4"/><polygon points="8,1 15,8 8,15" fill="currentColor"/></svg>
           <span id="q-theme-label">Auto</span>
         </button>
-        <div class="quarry-menu" id="quarry-menu" role="dialog" aria-label="Stone theme and timezone">
-          <div class="q-lbl" data-en="Quarry Stone" data-zh="石材四态">Quarry Stone</div>
-          <div class="q-grid">
-            <button class="q-opt" type="button" data-theme-opt="system" data-en="Auto" data-zh="随系统">Auto</button>
-            <button class="q-opt" type="button" data-theme-opt="light" data-en="Granite" data-zh="花岗白昼">Granite</button>
-            <button class="q-opt" type="button" data-theme-opt="dark" data-en="Basalt" data-zh="玄武暗夜">Basalt</button>
-            <button class="q-opt" type="button" data-theme-opt="scheduled" data-en="Timed" data-zh="按时切换">Timed</button>
+        <div class="drawer" id="quarry-menu" role="dialog" aria-label="Stone theme and timezone">
+          <span class="drawer-label" data-en="Quarry stone" data-zh="石材四态">Quarry stone</span>
+          <div class="drawer-grid">
+            <button class="chip" type="button" data-theme-opt="system" data-en="Auto" data-zh="随系统">Auto</button>
+            <button class="chip" type="button" data-theme-opt="light" data-en="Limestone" data-zh="石灰岩">Limestone</button>
+            <button class="chip" type="button" data-theme-opt="dark" data-en="Basalt" data-zh="玄武岩">Basalt</button>
+            <button class="chip" type="button" data-theme-opt="scheduled" data-en="Timed" data-zh="按时">Timed</button>
           </div>
-          <div class="q-lbl" data-en="Timezone" data-zh="时区">Timezone</div>
-          <select class="q-tz" id="q-tz" aria-label="Timezone"></select>
+          <span class="drawer-label" data-en="Timezone" data-zh="时区">Timezone</span>
+          <select class="tz" id="q-tz" aria-label="Timezone"></select>
         </div>
-        <button class="quarry-btn" id="lang-toggle" type="button">中文</button>
-        <a class="quarry-btn" href="https://github.com/moonbitstack/moonwgpu" aria-label="GitHub repository" title="GitHub">
+        <button class="chip" id="lang-toggle" type="button">中文</button>
+        <a class="chip" href="https://github.com/moonbitstack/moonwgpu" aria-label="GitHub repository" title="GitHub">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
         </a>
       </div>
     </div>
   </header>
 
-  <main class="quarry-yard">
-    <!-- Chamfered Quarry Monolith Hero -->
-    <section class="chamfer-monolith">
-      <div class="chamfer-inner">
-        <div class="monolith-stele">
-          <span class="chisel-tag" data-en="W3C WEBGPU SPECIFICATION · CHISELED IN PURE MOONBIT" data-zh="W3C WEBGPU 完整规范 · 纯粹 MOONBIT 凿刻落地">W3C WEBGPU SPECIFICATION · CHISELED IN PURE MOONBIT</span>
-          <h1 class="monolith-h1" data-en="One GPU Contract. Carved in Stone." data-zh="一套 GPU 契约，如石雕凿定。">One GPU Contract. Carved in Stone.</h1>
-          <p class="monolith-lede" data-en="Every WebGPU object — Instance, Adapter, Device, Queue, Buffers, Textures, Pipelines, Encoders, Passes, and Bundles — guarded by spec-exact validation before touching Vulkan, browser navigator.gpu, or the deterministic in-memory HAL." data-zh="完整涵盖 Instance、Adapter、Device、Queue、缓冲、纹理、管线、编码器与渲染/计算通道，在进入 Vulkan、浏览器 navigator.gpu 或内存参照后端前执行严丝合缝的规范级状态校验。">Every WebGPU object — Instance, Adapter, Device, Queue, Buffers, Textures, Pipelines, Encoders, Passes, and Bundles — guarded by spec-exact validation before touching Vulkan, browser <code>navigator.gpu</code>, or the deterministic in-memory HAL.</p>
-          <div class="quarry-cmd">
+  <main class="sheet" id="main">
+    <!-- sheet 01: the monolith -->
+    <section class="hero">
+      <div class="mass hero-plate">
+        <div class="hero-tags">
+          <span class="micro" data-en="Sheet 01 · W3C WebGPU specification" data-zh="图幅 01 · W3C WEBGPU 规范">Sheet 01 · W3C WebGPU specification</span>
+          <span class="micro micro--bare" data-en="Carved in pure MoonBit" data-zh="纯粹 MOONBIT 凿刻">Carved in pure MoonBit</span>
+        </div>
+        <h1 class="display hero-title cut" data-en="Every GPU<br>contract,<br>cut in <em>stone</em>." data-zh="整套 GPU 契约<br>皆凿于<em>石</em>上。">Every GPU<br>contract,<br>cut in <em>stone</em>.</h1>
+        <p class="hero-lede" data-en="Instance, adapter, device, queue, buffers, textures, pipelines, encoders and passes — every object the specification defines, with the validation that guards it, cut into one MoonBit surface. Vulkan, the browser's <code>navigator.gpu</code> and a deterministic in-memory device answer to the same rules." data-zh="从 Instance、Adapter、Device、Queue 到缓冲、纹理、管线、编码器与通道，规范里的每一个对象及其前置校验，都凿刻在同一套 MoonBit 接口上。Vulkan、浏览器的 <code>navigator.gpu</code> 与确定性内存设备遵守同一套规则。">Instance, adapter, device, queue, buffers, textures, pipelines, encoders and passes — every object the specification defines, with the validation that guards it, cut into one MoonBit surface. Vulkan, the browser's <code>navigator.gpu</code> and a deterministic in-memory device answer to the same rules.</p>
+        <div class="hero-install">
+          <div class="slot">
             <code id="install-cmd">moon add moonbitstack/moonwgpu</code>
-            <button class="quarry-copy" type="button" data-copy="#install-cmd" data-en="Copy" data-zh="复制">Copy</button>
+            <button class="chip chip--ochre" type="button" data-copy="#install-cmd" data-en="Copy" data-zh="复制">Copy</button>
           </div>
+          <a class="chip" href="./guide.html" data-en="The first cut →" data-zh="第一凿 →">The first cut →</a>
         </div>
+      </div>
 
-        <aside class="monolith-facets">
-          <svg class="facet-sculpture" viewBox="0 0 220 190" role="img" aria-label="Chiseled geometric stone polyhedron">
-            <polygon points="110,12 196,54 176,154 110,178" fill="#bfb7a8" stroke="#171513" stroke-width="2"/>
-            <polygon points="110,12 24,54 44,154 110,178" fill="#f5f1e8" stroke="#171513" stroke-width="2"/>
-            <polygon points="110,44 162,72 110,142" fill="#23201d"/>
-            <polygon points="110,44 58,72 110,142" fill="#d97706"/>
-            <line x1="110" y1="12" x2="110" y2="178" stroke="#171513" stroke-width="2"/>
-          </svg>
-          <div class="facet-numbers">
-            <div>
-              <strong id="m-ver">v0.0.1</strong>
-              <span data-en="Edition" data-zh="版本">Edition</span>
-            </div>
-            <div>
-              <strong id="m-pkgs">12</strong>
-              <span data-en="Packages" data-zh="分层子包">Packages</span>
-            </div>
-            <div>
-              <strong>256 B</strong>
-              <span data-en="Row Align" data-zh="拷贝行对齐">Row Align</span>
-            </div>
-          </div>
-        </aside>
+      <figure class="sculpt">
+        <svg viewBox="0 0 440 620" role="img" aria-label="A hewn limestone monolith: its top plane catches the light, the front is dressed flat, one side turns away, and a wide chisel slot opens an ochre seam at its foot">
+          <defs>
+            <filter id="grit" x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" stitchTiles="stitch"/>
+              <feColorMatrix type="saturate" values="0"/>
+            </filter>
+            <clipPath id="block-body">
+              <polygon points="150,196 342,176 352,472 160,496 108,440 98,140 290,120"/>
+            </clipPath>
+          </defs>
+
+          <!-- shadow on the quarry floor, hard edged -->
+          <polygon points="352,472 160,496 160,540 404,558 440,520" fill="#1b1610" opacity="0.27"/>
+          <polygon points="108,440 160,496 160,540 96,470" fill="#1b1610" opacity="0.34"/>
+
+          <!-- left plane, turned away from the light -->
+          <polygon points="150,196 98,140 108,440 160,496" fill="var(--sx-left)"/>
+          <!-- top plane, catching the light -->
+          <polygon points="150,196 342,176 290,120 98,140" fill="var(--sx-top)"/>
+          <!-- front face, dressed flat; the right third turns away -->
+          <polygon points="150,196 342,176 352,472 160,496" fill="var(--sx-front)"/>
+          <polygon points="306,184 342,176 352,472 316,478" fill="var(--sx-front-2)"/>
+
+          <!-- the stone itself: grit over the dressed faces -->
+          <g class="grit" clip-path="url(#block-body)">
+            <rect x="90" y="110" width="280" height="400" filter="url(#grit)" opacity="0.13"/>
+          </g>
+
+          <!-- chisel tooth marks along the top dressing -->
+          <g stroke="#5a5243" stroke-width="1.6" opacity="0.22">
+            <line x1="180" y1="214" x2="196" y2="188"/>
+            <line x1="198" y1="212" x2="214" y2="186"/>
+            <line x1="216" y1="210" x2="232" y2="184"/>
+          </g>
+
+          <!-- light falls off just under each arris, and the base sits in its own contact shadow -->
+          <polygon points="150,196 342,176 340,190 150,210" fill="#1b1610" opacity="0.07"/>
+          <polygon points="150,196 162,202 168,492 160,496" fill="#1b1610" opacity="0.06"/>
+          <polygon points="160,496 352,472 352,466 160,488" fill="#1b1610" opacity="0.10"/>
+
+          <!-- bedding seams of the quarry -->
+          <g stroke="#3c352b" stroke-width="2" opacity="0.1">
+            <line x1="150" y1="292" x2="352" y2="274"/>
+            <line x1="150" y1="384" x2="352" y2="366"/>
+          </g>
+
+          <!-- the chisel slot, in the plane of the face: lit wall, dark wall, ochre seam -->
+          <polygon points="228,262 262,259 262,268 228,271" fill="#1b1610" opacity="0.22"/>
+          <polygon points="228,262 240,261 246,438 234,439" fill="var(--sx-slot-lit)"/>
+          <polygon points="240,261 262,259 268,436 246,438" fill="var(--sx-slot-dark)"/>
+          <polygon points="234,432 268,429 269,444 235,447" fill="#b45309"/>
+
+          <!-- fresh break at the lower-left corner -->
+          <polygon points="160,496 204,460 196,500" fill="var(--sx-break)"/>
+          <polygon points="160,496 196,500 160,514" fill="#8b8272"/>
+
+          <!-- lit arris along the top edges -->
+          <path d="M98 140 L290 120" stroke="var(--sx-arris)" stroke-width="2.4" opacity="0.5"/>
+          <path d="M290 120 L342 176" stroke="var(--sx-arris)" stroke-width="2.4" opacity="0.5"/>
+          <path d="M98 140 L150 196" stroke="var(--sx-arris)" stroke-width="1.8" opacity="0.4"/>
+
+          <!-- hammered outline -->
+          <g fill="none" stroke="var(--sx-edge)" stroke-width="1.6" opacity="0.55">
+            <polygon points="290,120 342,176 352,472 160,496 108,440 98,140"/>
+            <polygon points="150,196 290,120" stroke-opacity="0.35"/>
+            <polygon points="150,196 160,496" stroke-opacity="0.28"/>
+          </g>
+
+          <!-- pieces knocked off the block -->
+          <polygon points="300,550 346,524 370,554 322,578" fill="#1b1610" opacity="0.22"/>
+          <polygon points="300,540 346,514 362,528 356,548 318,566" fill="var(--sx-chip)"/>
+          <polygon points="346,514 370,544 356,548 362,528" fill="var(--sx-chip-dark)"/>
+          <polygon points="300,540 318,566 282,556" fill="var(--sx-chip-mid)"/>
+          <polygon points="226,592 250,578 262,596 236,606" fill="var(--sx-chip)"/>
+          <polygon points="250,578 262,596 236,606" fill="var(--sx-chip-deep)"/>
+        </svg>
+        <figcaption data-en="Fig. 01 — a block dressed by hand: one face lit, one turned away, one keyway cut through the seam." data-zh="图 01 — 手工修凿的石块：一面受光，一面转暗，一道槽口切开岩层。">Fig. 01 — a block dressed by hand: one face lit, one turned away, one keyway cut through the seam.</figcaption>
+      </figure>
+    </section>
+
+    <!-- measured band -->
+    <section class="band">
+      <div class="band-head">
+        <h2 data-en="Measured on the block" data-zh="石上度量">Measured on the block</h2>
+        <span class="micro" data-en="Edition · packages · alignment" data-zh="版本 · 子包 · 对齐">Edition · packages · alignment</span>
+      </div>
+      <div class="marks">
+        <div class="mark">
+          <span class="mark-tick"></span>
+          <strong class="mark-value" id="m-ver">v0.0.1</strong>
+          <span class="mark-label" data-en="Edition" data-zh="版本">Edition</span>
+        </div>
+        <div class="mark">
+          <span class="mark-tick"></span>
+          <strong class="mark-value" id="m-pkgs">12</strong>
+          <span class="mark-label" data-en="Packages" data-zh="子包">Packages</span>
+        </div>
+        <div class="mark">
+          <span class="mark-tick"></span>
+          <strong class="mark-value" id="m-decls">680</strong>
+          <span class="mark-label" data-en="Declarations" data-zh="公开声明">Declarations</span>
+        </div>
+        <div class="mark">
+          <span class="mark-tick"></span>
+          <strong class="mark-value">256<small>B</small></strong>
+          <span class="mark-label" data-en="Row alignment" data-zh="拷贝行对齐">Row alignment</span>
+        </div>
       </div>
     </section>
 
-    <!-- Live MoonBit WebGPU Command & Validation Bench -->
-    <section class="quarry-bench" id="bench">
-      <div class="bench-top">
+    <!-- the cutting floor -->
+    <section class="floor" id="bench">
+      <div class="floor-head">
         <div>
-          <span class="chisel-tag" data-en="LIVE COMPILED MOONWGPU ENGINE" data-zh="浏览器实编 MOONWGPU 校验与执行核">LIVE COMPILED MOONWGPU ENGINE</span>
-          <h2 data-en="Execute HAL Commands or Trigger Spec Refusals" data-zh="实跑内存 HAL 拷贝管线与规范违规拦截">Execute HAL Commands or Trigger Spec Refusals</h2>
+          <span class="micro" data-en="Live compiled MoonBit · hal/memory" data-zh="浏览器实编 MOONBIT · HAL/MEMORY">Live compiled MoonBit · hal/memory</span>
+          <h2 data-en="Run the core, or watch it refuse." data-zh="实跑核心，或看它拒绝。">Run the core, or watch it refuse.</h2>
         </div>
-        <div class="chisel-triggers" role="group" aria-label="Validation scenarios">
-          <button class="quarry-btn" type="button" data-case="copy_map" data-en="01 · Write → Copy → MapRead" data-zh="01 · 写入 → 拷贝 → 映射回读">01 · Write → Copy → MapRead</button>
-          <button class="quarry-btn" type="button" data-case="invalid_usage" data-en="02 · MAP_READ | STORAGE Conflict" data-zh="02 · MAP_READ | STORAGE 冲突拦截">02 · MAP_READ | STORAGE Conflict</button>
-          <button class="quarry-btn" type="button" data-case="unaligned_copy" data-en="03 · Unaligned 4-Byte Copy" data-zh="03 · 非 4 字节对齐拷贝拦截">03 · Unaligned 4-Byte Copy</button>
+        <div class="triggers" role="group" aria-label="Validation scenarios">
+          <button class="chip" type="button" data-case="copy_map" aria-pressed="true" data-en="01 Write → copy → map" data-zh="01 写入 → 拷贝 → 映射">01 Write → copy → map</button>
+          <button class="chip" type="button" data-case="invalid_usage" data-en="02 Usage conflict" data-zh="02 用途冲突">02 Usage conflict</button>
+          <button class="chip" type="button" data-case="unaligned_copy" data-en="03 Unaligned copy" data-zh="03 非对齐拷贝">03 Unaligned copy</button>
         </div>
       </div>
 
-      <div class="bench-duet">
-        <pre class="stone-code" id="case-code" data-nocheck></pre>
-        <pre class="stone-output" id="case-out" aria-live="polite"></pre>
+      <div class="mass floor-body">
+        <div class="trough-wrap">
+          <p class="trough-cap"><span data-en="recorded commands" data-zh="录制的命令">recorded commands</span> <b>· moonbit</b></p>
+          <pre class="trough" id="case-code" data-nocheck></pre>
+        </div>
+        <div class="trough-wrap">
+          <p class="trough-cap"><span data-en="returned by the core" data-zh="核心返回">returned by the core</span> <b>· hal/memory</b></p>
+          <pre class="trough trough--out" id="case-out" aria-live="polite"></pre>
+        </div>
+      </div>
+
+      <div class="floor-foot">
+        <span class="stamp" id="case-stamp" hidden>Refused · @core.Refused</span>
+        <p id="case-clause" data-en="A 16-byte copy recorded, submitted and mapped back: the bytes return exactly as written." data-zh="记录 16 字节拷贝、提交并映射回读：字节原样返回。">A 16-byte copy recorded, submitted and mapped back: the bytes return exactly as written.</p>
       </div>
     </section>
 
-    <!-- Three Numbered Chiseled Stone Slabs -->
-    <section class="slab-row">
-      <article class="stone-slab">
-        <span class="slab-num">01</span>
-        <h3 data-en="types · Zero-Dependency Vocabulary" data-zh="types · 零依赖规范词典">types · Zero-Dependency Vocabulary</h3>
-        <p data-en="All descriptors, usage bitflags, texture/vertex format tables, limits, and surface capabilities live in moonwgpu/types so shader and host tools share them cleanly." data-zh="全部描述符、用途位掩码、纹理/顶点格式表与硬件上限独立成包，零外部耦合。">All descriptors, usage bitflags, texture/vertex format tables, limits, and surface capabilities live in <code>moonwgpu/types</code> so shader and host tools share them cleanly.</p>
+    <!-- three strata -->
+    <section class="strata" id="strata">
+      <article class="stratum">
+        <span class="numeral stratum-num" aria-hidden="true">01</span>
+        <div class="mass stratum-plate">
+          <span class="micro micro--bare" data-en="types" data-zh="types">types</span>
+          <h3 data-en="The vocabulary" data-zh="规范词典">The vocabulary</h3>
+          <p data-en="Descriptors, usage flags, texture and vertex format tables, limits, features and surface configurations. No dependencies, so shader and host tools share one set of names." data-zh="描述符、用途位掩码、纹理与顶点格式表、上限、特性与表面配置。零依赖，着色器与宿主工具共用一套命名。">Descriptors, usage flags, texture and vertex format tables, limits, features and surface configurations. No dependencies, so shader and host tools share one set of names.</p>
+          <span class="stratum-tone" data-en="Stone: limestone, cut fine" data-zh="石材：细凿石灰岩">Stone: limestone, cut fine</span>
+        </div>
       </article>
-      <article class="stone-slab">
-        <span class="slab-num">02</span>
-        <h3 data-en="core · CTS-Aligned State Proof" data-zh="core · 对齐 CTS 的状态机核验">core · CTS-Aligned State Proof</h3>
-        <p data-en="Usage scopes, buffer map states, destroyed-resource guards, 256-byte row alignment, and error scopes enforce WebGPU rules identically on every OS." data-zh="资源用途域、缓冲映射生命周期、销毁守卫、256 字节行对齐与错误域在所有平台上给出一致裁决。">Usage scopes, buffer map states, destroyed-resource guards, 256-byte row alignment, and error scopes enforce WebGPU rules identically on every OS.</p>
+      <article class="stratum">
+        <span class="numeral stratum-num" aria-hidden="true">02</span>
+        <div class="mass stratum-plate">
+          <span class="micro micro--bare" data-en="core" data-zh="core">core</span>
+          <h3 data-en="The rules" data-zh="规范裁决">The rules</h3>
+          <p data-en="Usage scopes, map states, destroyed-resource guards, row alignment and error scopes. Every refusal is a <code>@core.Refused</code> with the offset, the wanted value and the limit that stopped it." data-zh="用途域、映射状态、销毁守卫、行对齐与错误域。每次拒绝都是一条带偏移、期望值与上限的 <code>@core.Refused</code>。">Usage scopes, map states, destroyed-resource guards, row alignment and error scopes. Every refusal is a <code>@core.Refused</code> with the offset, the wanted value and the limit that stopped it.</p>
+          <span class="stratum-tone" data-en="Stone: granite, struck hard" data-zh="石材：硬击花岗岩">Stone: granite, struck hard</span>
+        </div>
       </article>
-      <article class="stone-slab">
-        <span class="slab-num">03</span>
-        <h3 data-en="hal · Memory, Vulkan &amp; Browser" data-zh="hal · 内存、Vulkan 与 Web 通路">hal · Memory, Vulkan &amp; Browser</h3>
-        <p data-en="hal/memory executes real buffer/texture transfers on headless CI runners; hal/vulkan and moonwgpu/web connect the exact same front-end to hardware." data-zh="hal/memory 在无显卡 CI 上真实执行缓冲与纹理读写；hal/vulkan 与 moonwgpu/web 直连底层硬件。"><code>hal/memory</code> executes real buffer/texture transfers on headless CI runners; <code>hal/vulkan</code> and <code>moonwgpu/web</code> connect the exact same front-end to hardware.</p>
+      <article class="stratum">
+        <span class="numeral stratum-num" aria-hidden="true">03</span>
+        <div class="mass stratum-plate">
+          <span class="micro micro--bare" data-en="hal" data-zh="hal">hal</span>
+          <h3 data-en="The hands" data-zh="落地的手">The hands</h3>
+          <p data-en="One contract — create, write, read, submit and the surface a window fills. <code>hal/memory</code> executes every copy on a headless runner; <code>hal/vulkan</code> and <code>web</code> drive the hardware." data-zh="单一契约：创建、写入、读取、提交，以及窗口填充的表面。<code>hal/memory</code> 在无显卡机器上真执行每次拷贝；<code>hal/vulkan</code> 与 <code>web</code> 驱动真实硬件。">One contract — create, write, read, submit and the surface a window fills. <code>hal/memory</code> executes every copy on a headless runner; <code>hal/vulkan</code> and <code>web</code> drive the hardware.</p>
+          <span class="stratum-tone" data-en="Stone: basalt, split clean" data-zh="石材：劈裂玄武岩">Stone: basalt, split clean</span>
+        </div>
       </article>
     </section>
 
-    <footer class="quarry-footer">
-      <span>moonwgpu · Apache-2.0</span>
-      <div class="quarry-footer-links">
+    <!-- closing plate -->
+    <section class="closing" id="closing">
+      <div class="closing-emblem">
+        <img src="./assets/logo.svg" alt="moonwgpu mark: one monolith block opened by a single chisel cut" width="230" height="230" />
+        <span class="micro" data-en="The mark: one block, one cut" data-zh="标记：一石，一凿">The mark: one block, one cut</span>
+      </div>
+      <div>
+        <p class="closing-text" data-en="Write once against the specification. <strong>Let the stone decide where it runs.</strong>" data-zh="面向规范写一次，<strong>由石头决定它在哪里运行。</strong>">Write once against the specification. <strong>Let the stone decide where it runs.</strong></p>
+        <div class="closing-links">
+          <a class="chip" href="./guide.html" data-en="Guide" data-zh="指南">Guide</a>
+          <a class="chip" href="./api.html" data-en="API reference" data-zh="接口参考">API reference</a>
+          <a class="chip" href="https://mooncakes.io/docs/moonbitstack/moonwgpu" data-en="mooncakes" data-zh="mooncakes">mooncakes</a>
+          <a class="chip" href="https://github.com/moonbitstack/moonwgpu" data-en="Source" data-zh="源码">Source</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="plinth">
+    <div class="plinth-inner">
+      <span>moonwgpu · Apache-2.0 · W3C WebGPU</span>
+      <div class="plinth-links">
+        <a href="./" data-en="Monolith" data-zh="凿石">Monolith</a>
         <a href="./guide.html" data-en="Guide" data-zh="指南">Guide</a>
         <a href="./api.html" data-en="API" data-zh="接口">API</a>
         <a href="https://mooncakes.io/docs/moonbitstack/moonwgpu">mooncakes.io</a>
         <a href="https://github.com/moonbitstack/moonwgpu">GitHub</a>
       </div>
-    </footer>
-  </main>
+    </div>
+  </footer>
 
   <script type="module">
     const SNIPPETS = {
-      copy_map: `let src = device.create_buffer(descriptor=@types.BufferDescriptor::new(
-  size=16, usage=@types.BufferUsages::copy_src() | @types.BufferUsages::copy_dst(),
-))
-let dst = device.create_buffer(descriptor=@types.BufferDescriptor::new(
-  size=16, usage=@types.BufferUsages::copy_dst() | @types.BufferUsages::map_read(),
-))
-device.queue().write_buffer(buffer=src, offset=0, data=b"\\xca\\xfe\\xba\\xbe\\x20\\x26\\x12\\x07")
+      copy_map: `let src = device.create_buffer(
+  descriptor=@types.BufferDescriptor::new(
+    size=16, usage=@types.BufferUsages::copy_src()))
+let dst = device.create_buffer(
+  descriptor=@types.BufferDescriptor::new(size=16,
+    usage=@types.BufferUsages::copy_dst() | @types.BufferUsages::map_read()))
+
+let sig = b"\\xca\\xfe\\xba\\xbe\\x20\\x26\\x12\\x07"
+device.queue().write_buffer(buffer=src, offset=0, data=sig)
 let enc = device.create_command_encoder()
-enc.copy_buffer_to_buffer(source=src, source_offset=0, destination=dst, destination_offset=4, size=8)
+enc.copy_buffer_to_buffer(source=src, source_offset=0,
+  destination=dst, destination_offset=4, size=8)
 device.queue().submit(command_buffers=[enc.finish()])
 dst.map_read()`,
-      invalid_usage: `// WebGPU forbids combining MAP_READ with STORAGE on the same buffer:
+      invalid_usage: `// MAP_READ and STORAGE may not share one buffer
 let bad = @types.BufferUsages::map_read() | @types.BufferUsages::storage()
-device.create_buffer(
-  descriptor=@types.BufferDescriptor::new(size=64, usage=bad),
-)`,
-      unaligned_copy: `// WebGPU requires copy offsets and sizes to be multiples of 4 bytes:
+device.create_buffer(descriptor=@types.BufferDescriptor::new(
+  size=64, usage=bad))`,
+      unaligned_copy: `// Copy offsets and sizes are multiples of four bytes
 let enc = device.create_command_encoder()
-enc.copy_buffer_to_buffer(
-  source=src, source_offset=3, destination=dst, destination_offset=0, size=4,
-)`
+enc.copy_buffer_to_buffer(source=src, source_offset=3,
+  destination=dst, destination_offset=0, size=4)`
+    };
+
+    const CLAUSES = {
+      copy_map: ["A 16-byte copy recorded, submitted and mapped back: the bytes return exactly as written.", "记录 16 字节拷贝、提交并映射回读：字节原样返回。"],
+      invalid_usage: ["Usage validation: MAP_READ and STORAGE cannot share a buffer, so creation is refused before any host call.", "用途校验：MAP_READ 与 STORAGE 不能共存于同一缓冲，创建立即被拒绝，未触达宿主。"],
+      unaligned_copy: ["Offset validation: a copy offset of 3 bytes breaks the four-byte rule and is refused during recording.", "偏移校验：3 字节的拷贝偏移违反四字节规则，在录制阶段即被拒绝。"]
     };
 
     const codeEl = document.getElementById("case-code");
     const outEl = document.getElementById("case-out");
+    const stampEl = document.getElementById("case-stamp");
+    const clauseEl = document.getElementById("case-clause");
+    const lang = () => (document.documentElement.dataset.lang === "zh" ? 1 : 0);
+
+    function writeOut(text) {
+      const lines = String(text).split("\n");
+      outEl.textContent = "";
+      lines.forEach((line, i) => {
+        const s = document.createElement("span");
+        s.className = "out-line";
+        s.style.animationDelay = `${Math.min(i * 18, 320)}ms`;
+        s.textContent = line === "" ? "\u00a0" : line;
+        outEl.appendChild(s);
+        outEl.appendChild(document.createTextNode("\n"));
+      });
+    }
 
     try {
       const mod = await import("./engine/moonwgpu.js");
       function execCase(key) {
-        if (codeEl) codeEl.textContent = SNIPPETS[key] || SNIPPETS.copy_map;
+        codeEl.textContent = SNIPPETS[key] || SNIPPETS.copy_map;
         const res = JSON.parse(mod.run_monolith(key));
-        if (outEl) {
-          outEl.classList.toggle("is-refused", !res.ok);
-          outEl.textContent = `[${res.stage}]\n\n${res.log}`;
-        }
+        outEl.classList.toggle("is-refused", !res.ok);
+        writeOut(`[${res.stage}]\n${res.log}`);
+        stampEl.hidden = res.ok;
+        clauseEl.textContent = CLAUSES[key][lang()];
+        document.querySelectorAll("[data-case]").forEach((b) => {
+          b.setAttribute("aria-pressed", b.dataset.case === key ? "true" : "false");
+        });
       }
       document.querySelectorAll("[data-case]").forEach((b) => {
         b.addEventListener("click", () => execCase(b.dataset.case));
       });
+      document.addEventListener("langchange", () => {
+        const on = document.querySelector("[data-case][aria-pressed='true']");
+        if (on) clauseEl.textContent = CLAUSES[on.dataset.case][lang()];
+      });
       execCase("copy_map");
     } catch (_) {
-      if (outEl) outEl.textContent = "Build docs/engine/moonwgpu.js to run the live WebGPU core.";
+      codeEl.textContent = SNIPPETS.copy_map;
+      writeOut("Build docs/engine/moonwgpu.js to run the live core.");
     }
   </script>
 </body>

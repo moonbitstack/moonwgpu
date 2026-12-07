@@ -1,15 +1,19 @@
 <div align="center">
 
-<img src="docs/assets/logo.svg" alt="moonwgpu" width="80" height="80" />
+<img src="docs/assets/logo.svg" alt="moonwgpu: one block, one cut" width="104" height="104" />
 
 # moonwgpu
 
+**The WebGPU specification, cut in stone.**
+
 <p>
-<a href="https://moonbitstack.github.io/moonwgpu/">Monolith</a> ·
-<a href="https://moonbitstack.github.io/moonwgpu/guide.html">Guide</a> ·
-<a href="https://moonbitstack.github.io/moonwgpu/api.html">API</a> ·
+<a href="https://moonbitstack.github.io/moonwgpu/">Monolith</a> &nbsp;·&nbsp;
+<a href="https://moonbitstack.github.io/moonwgpu/guide.html">Guide</a> &nbsp;·&nbsp;
+<a href="https://moonbitstack.github.io/moonwgpu/api.html">API</a> &nbsp;·&nbsp;
 <a href="https://mooncakes.io/docs/moonbitstack/moonwgpu">mooncakes</a>
 </p>
+
+<sub>Sheet 01 · W3C WebGPU · Apache-2.0</sub>
 
 </div>
 
@@ -25,6 +29,17 @@ backend decides whether it runs on a graphics API or in memory.
 let backend = @memory.Backend::new()
 let device = @moonwgpu.Instance::new(backend~).request_adapter().request_device()
 ```
+
+The same front end is compiled to JavaScript for the site, where the
+validation core and the memory backend run in the page: three recorded commands
+either come back byte for byte or are refused with the clause that stopped them.
+Nothing is re-implemented in JavaScript for the demonstration.
+
+| Sheet | What is on it |
+|:--|:--|
+| [Monolith](https://moonbitstack.github.io/moonwgpu/) | The library at a glance, the measured table, and the live bench |
+| [Guide](https://moonbitstack.github.io/moonwgpu/guide.html) | Three cuts: a device, a copy that returns its bytes, a refusal you can read |
+| [API](https://moonbitstack.github.io/moonwgpu/api.html) | Every public declaration, generated from `pkg.generated.mbti` |
 
 The library is layered so that each question has one home:
 
