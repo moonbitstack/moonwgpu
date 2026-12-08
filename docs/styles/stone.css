@@ -15,8 +15,8 @@
   --face-deep: #574f40;
 
   --ink: #14110d;
-  --ink-2: #453e33;
-  --ink-3: #6f6759;
+  --ink-2: #302a22;
+  --ink-3: #4a4337;
   --ochre: #a4470a;
   --ochre-hi: #d0760f;
   --ochre-soft: #f0b25a;
@@ -74,7 +74,7 @@ html[data-resolved-theme="dark"] {
 
   --ink: #efe7d7;
   --ink-2: #bcb2a2;
-  --ink-3: #8b8173;
+  --ink-3: #aba191;
   --ochre: #e08a2e;
   --ochre-hi: #f4ac48;
   --ochre-soft: #f7c98a;
@@ -82,7 +82,7 @@ html[data-resolved-theme="dark"] {
   --basalt: #070605;
   --basalt-2: #0f0d0b;
   --chalk: #f4eeE0;
-  --chalk-dim: #8e8577;
+  --chalk-dim: #bdb3a3;
 
   --edge-lite: rgba(255, 248, 232, 0.16);
   --edge-dark: rgba(0, 0, 0, 0.7);
