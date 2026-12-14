@@ -5,6 +5,7 @@
 // Loads libEGL.so.1 and libGLESv2.so.2 at run time on Unix; reports
 // unavailable cleanly on platforms without EGL/GLESv2.
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
