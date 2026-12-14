@@ -26,4 +26,6 @@ source = "src"
 
 import {
   "moonbitstack/moonnaga@0.1.1",
+  "moonbitstack/moonrgba@0.2.3",
+  "moonbitstack/moonstl@0.3.1",
 }

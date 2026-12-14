@@ -2,6 +2,7 @@
 package "moonbitstack/moonwgpu/hal/memory"
 
 import {
+  "moonbitstack/moonstl/seq",
   "moonbitstack/moonwgpu/hal",
   "moonbitstack/moonwgpu/types",
 }
@@ -14,21 +15,19 @@ import {
 pub struct Backend {
   limits : @types.Limits
   features : @types.Features
-  buffers : Map[UInt64, BufferRecord]
-  textures : Map[UInt64, TextureRecord]
-  views : Map[UInt64, @types.TextureViewId]
-  samplers : Map[UInt64, @types.SamplerDescriptor]
-  shader_modules : Map[UInt64, @types.ShaderModuleDescriptor]
-  shader_messages : Map[UInt64, Array[@types.CompilationMessage]]
-  bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
-  bind_groups : Map[UInt64, @types.BindGroupDescriptor]
-  pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
-  render_pipelines : Map[UInt64, @types.RenderPipelineDescriptor]
-  compute_pipelines : Map[UInt64, @types.ComputePipelineDescriptor]
-  query_sets : Map[UInt64, @types.QuerySetDescriptor]
-  external_textures : Map[UInt64, @types.ExternalTextureDescriptor]
+  buffers : @seq.SlotMap[BufferRecord]
+  textures : @seq.SlotMap[TextureRecord]
+  views : @seq.SlotMap[@types.TextureViewDescriptor]
+  samplers : @seq.SlotMap[@types.SamplerDescriptor]
+  shader_modules : @seq.SlotMap[ShaderModuleRecord]
+  bind_group_layouts : @seq.SlotMap[@types.BindGroupLayoutDescriptor]
+  bind_groups : @seq.SlotMap[@types.BindGroupDescriptor]
+  pipeline_layouts : @seq.SlotMap[@types.PipelineLayoutDescriptor]
+  render_pipelines : @seq.SlotMap[@types.RenderPipelineDescriptor]
+  compute_pipelines : @seq.SlotMap[@types.ComputePipelineDescriptor]
+  query_sets : @seq.SlotMap[@types.QuerySetDescriptor]
+  external_textures : @seq.SlotMap[@types.ExternalTextureDescriptor]
   submitted : Array[Array[@types.Command]]
-  mut next_id : UInt64
 }
 pub fn Backend::buffer_bytes(Self, @types.BufferId) -> Array[Byte] raise @hal.HalError
 pub fn Backend::new() -> Self
@@ -46,6 +45,11 @@ pub struct BufferRecord {
 pub(all) struct Capabilities {
   limits : @types.Limits
   features : @types.Features
+}
+
+pub struct ShaderModuleRecord {
+  descriptor : @types.ShaderModuleDescriptor
+  messages : Array[@types.CompilationMessage]
 }
 
 pub struct TextureRecord {

@@ -27,6 +27,13 @@ pub(all) struct Capabilities {
 }
 
 ///|
+/// A compiled shader module together with its compiler diagnostics.
+pub struct ShaderModuleRecord {
+  descriptor : @types.ShaderModuleDescriptor
+  messages : Array[@types.CompilationMessage]
+}
+
+///|
 /// A backend that holds everything in memory.
 ///
 /// Pipelines, layouts and shader modules are stored as they were described;
@@ -36,21 +43,44 @@ pub(all) struct Capabilities {
 pub struct Backend {
   limits : @types.Limits
   features : @types.Features
-  buffers : Map[UInt64, BufferRecord]
-  textures : Map[UInt64, TextureRecord]
-  views : Map[UInt64, @types.TextureViewId]
-  samplers : Map[UInt64, @types.SamplerDescriptor]
-  shader_modules : Map[UInt64, @types.ShaderModuleDescriptor]
-  shader_messages : Map[UInt64, Array[@types.CompilationMessage]]
-  bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
-  bind_groups : Map[UInt64, @types.BindGroupDescriptor]
-  pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
-  render_pipelines : Map[UInt64, @types.RenderPipelineDescriptor]
-  compute_pipelines : Map[UInt64, @types.ComputePipelineDescriptor]
-  query_sets : Map[UInt64, @types.QuerySetDescriptor]
-  external_textures : Map[UInt64, @types.ExternalTextureDescriptor]
+  buffers : @stlseq.SlotMap[BufferRecord]
+  textures : @stlseq.SlotMap[TextureRecord]
+  views : @stlseq.SlotMap[@types.TextureViewDescriptor]
+  samplers : @stlseq.SlotMap[@types.SamplerDescriptor]
+  shader_modules : @stlseq.SlotMap[ShaderModuleRecord]
+  bind_group_layouts : @stlseq.SlotMap[@types.BindGroupLayoutDescriptor]
+  bind_groups : @stlseq.SlotMap[@types.BindGroupDescriptor]
+  pipeline_layouts : @stlseq.SlotMap[@types.PipelineLayoutDescriptor]
+  render_pipelines : @stlseq.SlotMap[@types.RenderPipelineDescriptor]
+  compute_pipelines : @stlseq.SlotMap[@types.ComputePipelineDescriptor]
+  query_sets : @stlseq.SlotMap[@types.QuerySetDescriptor]
+  external_textures : @stlseq.SlotMap[@types.ExternalTextureDescriptor]
   submitted : Array[Array[@types.Command]]
-  mut next_id : UInt64
+}
+
+///|
+fn[T] pack_key(key : @stlseq.SlotKey[T]) -> UInt64 {
+  ((key.generation.to_uint64() + 1UL) << 32) |
+  key.index.reinterpret_as_uint().to_uint64()
+}
+
+///|
+fn[T] unpack_key(raw : UInt64) -> @stlseq.SlotKey[T]? {
+  let hi = raw >> 32
+  if hi == 0UL {
+    return None
+  }
+  let generation = (hi - 1UL).to_uint()
+  let index = (raw & 0xFFFF_FFFFUL).to_uint().reinterpret_as_int()
+  Some({ index, generation, })
+}
+
+///|
+fn[T] slot_get(map : @stlseq.SlotMap[T], raw : UInt64) -> T? {
+  match unpack_key(raw) {
+    Some(key) => map.get(key)
+    None => None
+  }
 }
 
 ///|
@@ -70,31 +100,20 @@ pub fn Backend::with_capabilities(capabilities : Capabilities) -> Backend {
   {
     limits: capabilities.limits,
     features: capabilities.features,
-    buffers: Map([]),
-    textures: Map([]),
-    views: Map([]),
-    samplers: Map([]),
-    shader_modules: Map([]),
-    shader_messages: Map([]),
-    bind_group_layouts: Map([]),
-    bind_groups: Map([]),
-    pipeline_layouts: Map([]),
-    render_pipelines: Map([]),
-    compute_pipelines: Map([]),
-    query_sets: Map([]),
-    external_textures: Map([]),
+    buffers: @stlseq.SlotMap::new(),
+    textures: @stlseq.SlotMap::new(),
+    views: @stlseq.SlotMap::new(),
+    samplers: @stlseq.SlotMap::new(),
+    shader_modules: @stlseq.SlotMap::new(),
+    bind_group_layouts: @stlseq.SlotMap::new(),
+    bind_groups: @stlseq.SlotMap::new(),
+    pipeline_layouts: @stlseq.SlotMap::new(),
+    render_pipelines: @stlseq.SlotMap::new(),
+    compute_pipelines: @stlseq.SlotMap::new(),
+    query_sets: @stlseq.SlotMap::new(),
+    external_textures: @stlseq.SlotMap::new(),
     submitted: [],
-    next_id: 1UL,
   }
-}
-
-///|
-/// Hand out the next identity. One counter serves every kind of object; the
-/// types keep them apart at the call site.
-fn Backend::allocate(self : Backend) -> UInt64 {
-  let id = self.next_id
-  self.next_id = self.next_id + 1UL
-  id
 }
 
 ///|
@@ -110,7 +129,7 @@ pub fn Backend::buffer_bytes(
   self : Backend,
   id : @types.BufferId,
 ) -> Array[Byte] raise @hal.HalError {
-  match self.buffers.get(id.raw()) {
+  match slot_get(self.buffers, id.raw()) {
     Some(record) => record.data
     None => raise @hal.HalError::missing("buffer \{id.raw()}")
   }
@@ -123,7 +142,7 @@ pub fn Backend::texture_bytes(
   id : @types.TextureId,
   mip_level~ : Int32 = 0,
 ) -> Array[Byte] raise @hal.HalError {
-  match self.textures.get(id.raw()) {
+  match slot_get(self.textures, id.raw()) {
     Some(record) =>
       if mip_level < 0 || mip_level >= record.levels.length() {
         raise @hal.HalError::missing("mip \{mip_level} of texture \{id.raw()}")
@@ -202,14 +221,13 @@ pub impl @hal.Hal for Backend with fn features(self) {
 
 ///|
 pub impl @hal.Hal for Backend with fn create_buffer(self, descriptor) -> @types.BufferId raise @hal.HalError {
-  let id = self.allocate()
-  self.buffers[id] = make_buffer(descriptor)
+  let id = pack_key(self.buffers.insert(make_buffer(descriptor)))
   @types.BufferId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn destroy_buffer(self, id) {
-  match self.buffers.get(id.raw()) {
+  match slot_get(self.buffers, id.raw()) {
     Some(record) => record.destroyed = true
     None => ()
   }
@@ -217,7 +235,7 @@ pub impl @hal.Hal for Backend with fn destroy_buffer(self, id) {
 
 ///|
 pub impl @hal.Hal for Backend with fn write_buffer(self, id, offset, data) -> Unit raise @hal.HalError {
-  match self.buffers.get(id.raw()) {
+  match slot_get(self.buffers, id.raw()) {
     None => raise @hal.HalError::missing("buffer \{id.raw()}")
     Some(record) => {
       let end = offset + data.length()
@@ -235,7 +253,7 @@ pub impl @hal.Hal for Backend with fn write_buffer(self, id, offset, data) -> Un
 
 ///|
 pub impl @hal.Hal for Backend with fn read_buffer(self, id, offset, size) -> Bytes raise @hal.HalError {
-  match self.buffers.get(id.raw()) {
+  match slot_get(self.buffers, id.raw()) {
     None => raise @hal.HalError::missing("buffer \{id.raw()}")
     Some(record) => {
       if offset < 0 || offset + size > record.data.length() {
@@ -248,14 +266,13 @@ pub impl @hal.Hal for Backend with fn read_buffer(self, id, offset, size) -> Byt
 
 ///|
 pub impl @hal.Hal for Backend with fn create_texture(self, descriptor) -> @types.TextureId raise @hal.HalError {
-  let id = self.allocate()
-  self.textures[id] = make_texture(descriptor)
+  let id = pack_key(self.textures.insert(make_texture(descriptor)))
   @types.TextureId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn destroy_texture(self, id) {
-  match self.textures.get(id.raw()) {
+  match slot_get(self.textures, id.raw()) {
     Some(record) => record.destroyed = true
     None => ()
   }
@@ -267,26 +284,21 @@ pub impl @hal.Hal for Backend with fn create_texture_view(
   texture,
   descriptor,
 ) -> @types.TextureViewId raise @hal.HalError {
-  if self.textures.get(texture.raw()) is None {
+  if slot_get(self.textures, texture.raw()) is None {
     raise @hal.HalError::missing("texture \{texture.raw()}")
   }
-  let id = self.allocate()
-  self.views[id] = @types.TextureViewId::from_raw(id)
-  ignore(descriptor)
+  let id = pack_key(self.views.insert(descriptor))
   @types.TextureViewId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn create_sampler(self, descriptor) -> @types.SamplerId raise @hal.HalError {
-  let id = self.allocate()
-  self.samplers[id] = descriptor
+  let id = pack_key(self.samplers.insert(descriptor))
   @types.SamplerId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> @types.ShaderModuleId raise @hal.HalError {
-  let id = self.allocate()
-  self.shader_modules[id] = descriptor
   let msgs : Array[@types.CompilationMessage] = match descriptor.code {
     @types.ShaderSource::Wgsl(source) =>
       match @compile.parse(source) {
@@ -313,49 +325,43 @@ pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> 
       }
     @types.ShaderSource::SpirV(_) => []
   }
-  self.shader_messages[id] = msgs
+  let id = pack_key(self.shader_modules.insert({ descriptor, messages: msgs, }))
   @types.ShaderModuleId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn create_bind_group_layout(self, descriptor) -> @types.BindGroupLayoutId raise @hal.HalError {
-  let id = self.allocate()
-  self.bind_group_layouts[id] = descriptor
+  let id = pack_key(self.bind_group_layouts.insert(descriptor))
   @types.BindGroupLayoutId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn create_bind_group(self, descriptor) -> @types.BindGroupId raise @hal.HalError {
-  let id = self.allocate()
-  self.bind_groups[id] = descriptor
+  let id = pack_key(self.bind_groups.insert(descriptor))
   @types.BindGroupId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn create_pipeline_layout(self, descriptor) -> @types.PipelineLayoutId raise @hal.HalError {
-  let id = self.allocate()
-  self.pipeline_layouts[id] = descriptor
+  let id = pack_key(self.pipeline_layouts.insert(descriptor))
   @types.PipelineLayoutId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn create_render_pipeline(self, descriptor) -> @types.RenderPipelineId raise @hal.HalError {
-  let id = self.allocate()
-  self.render_pipelines[id] = descriptor
+  let id = pack_key(self.render_pipelines.insert(descriptor))
   @types.RenderPipelineId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn create_compute_pipeline(self, descriptor) -> @types.ComputePipelineId raise @hal.HalError {
-  let id = self.allocate()
-  self.compute_pipelines[id] = descriptor
+  let id = pack_key(self.compute_pipelines.insert(descriptor))
   @types.ComputePipelineId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn create_query_set(self, descriptor) -> @types.QuerySetId raise @hal.HalError {
-  let id = self.allocate()
-  self.query_sets[id] = descriptor
+  let id = pack_key(self.query_sets.insert(descriptor))
   @types.QuerySetId::from_raw(id)
 }
 
@@ -365,22 +371,24 @@ pub impl @hal.Hal for Backend with fn create_query_set(self, descriptor) -> @typ
 pub impl @hal.Hal for Backend with fn compilation_info(self, id) -> Array[
   @types.CompilationMessage,
 ] {
-  match self.shader_messages.get(id.raw()) {
-    Some(msgs) => msgs
+  match slot_get(self.shader_modules, id.raw()) {
+    Some(rec) => rec.messages
     None => []
   }
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn create_external_texture(self, descriptor) -> @types.ExternalTextureId raise @hal.HalError {
-  let id = self.allocate()
-  self.external_textures[id] = descriptor
+  let id = pack_key(self.external_textures.insert(descriptor))
   @types.ExternalTextureId::from_raw(id)
 }
 
 ///|
 pub impl @hal.Hal for Backend with fn destroy_external_texture(self, id) {
-  self.external_textures.remove(id.raw()) |> ignore
+  match unpack_key(id.raw()) {
+    Some(key) => self.external_textures.remove(key) |> ignore
+    None => ()
+  }
 }
 
 ///|
@@ -392,7 +400,7 @@ pub impl @hal.Hal for Backend with fn write_texture(
   mip_level,
   data,
 ) -> Unit raise @hal.HalError {
-  match self.textures.get(id.raw()) {
+  match slot_get(self.textures, id.raw()) {
     None => raise @hal.HalError::missing("texture \{id.raw()}")
     Some(record) => write_texels(record, origin, extent, mip_level, data)
   }
@@ -406,7 +414,7 @@ pub impl @hal.Hal for Backend with fn read_texture(
   extent,
   mip_level,
 ) -> Bytes raise @hal.HalError {
-  match self.textures.get(id.raw()) {
+  match slot_get(self.textures, id.raw()) {
     None => raise @hal.HalError::missing("texture \{id.raw()}")
     Some(record) =>
       Bytes::from_array(read_texels(record, origin, extent, mip_level))

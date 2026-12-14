@@ -30,11 +30,11 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
   for command in commands {
     match command {
       CopyBufferToBuffer(copy) => {
-        let source = match self.buffers.get(copy.source.raw()) {
+        let source = match slot_get(self.buffers, copy.source.raw()) {
           Some(record) => record
           None => raise @hal.HalError::missing("buffer \{copy.source.raw()}")
         }
-        let destination = match self.buffers.get(copy.destination.raw()) {
+        let destination = match slot_get(self.buffers, copy.destination.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing("buffer \{copy.destination.raw()}")
@@ -48,7 +48,7 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         )
       }
       ClearBuffer(clear) => {
-        let record = match self.buffers.get(clear.buffer.raw()) {
+        let record = match slot_get(self.buffers, clear.buffer.raw()) {
           Some(record) => record
           None => raise @hal.HalError::missing("buffer \{clear.buffer.raw()}")
         }
@@ -57,7 +57,7 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         }
       }
       ClearTexture(clear) => {
-        let record = match self.textures.get(clear.texture.raw()) {
+        let record = match slot_get(self.textures, clear.texture.raw()) {
           Some(record) => record
           None => raise @hal.HalError::missing("texture \{clear.texture.raw()}")
         }
@@ -79,13 +79,13 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         }
       }
       CopyBufferToTexture(copy) => {
-        let source = match self.buffers.get(copy.source.buffer.raw()) {
+        let source = match slot_get(self.buffers, copy.source.buffer.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing("buffer \{copy.source.buffer.raw()}")
         }
         let destination = match
-          self.textures.get(copy.destination.texture.raw()) {
+          slot_get(self.textures, copy.destination.texture.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing(
@@ -129,13 +129,13 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         }
       }
       CopyTextureToBuffer(copy) => {
-        let source = match self.textures.get(copy.source.texture.raw()) {
+        let source = match slot_get(self.textures, copy.source.texture.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing("texture \{copy.source.texture.raw()}")
         }
         let destination = match
-          self.buffers.get(copy.destination.buffer.raw()) {
+          slot_get(self.buffers, copy.destination.buffer.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing(
@@ -179,13 +179,13 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         }
       }
       CopyTextureToTexture(copy) => {
-        let source = match self.textures.get(copy.source.texture.raw()) {
+        let source = match slot_get(self.textures, copy.source.texture.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing("texture \{copy.source.texture.raw()}")
         }
         let destination = match
-          self.textures.get(copy.destination.texture.raw()) {
+          slot_get(self.textures, copy.destination.texture.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing(

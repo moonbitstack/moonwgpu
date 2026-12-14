@@ -2,4 +2,5 @@
 // keeps the promoted methods out of the API reference.
 import {
   "moonbitlang/core/debug",
+  "moonbitstack/moonrgba",
 }

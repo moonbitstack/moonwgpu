@@ -6,4 +6,5 @@ import {
   "moonbitstack/moonwgpu/hal",
   "moonbitstack/moonnaga/compile",
   "moonbitstack/moonnaga/valid",
+  "moonbitstack/moonstl/seq" @stlseq,
 }

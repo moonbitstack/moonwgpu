@@ -65,6 +65,32 @@ pub fn Color::black() -> Color {
 }
 
 ///|
+/// Convert a `@moonrgba.Color` into an sRGB `Color`.
+pub fn Color::from_rgba(color : @moonrgba.Color) -> Color {
+  let c = color.to_srgb()
+  { r: c.x, g: c.y, b: c.z, a: c.alpha, }
+}
+
+///|
+/// Convert a `@moonrgba.Color` into a linear-sRGB `Color`.
+pub fn Color::from_rgba_linear(color : @moonrgba.Color) -> Color {
+  let c = color.to_srgb_linear()
+  { r: c.x, g: c.y, b: c.z, a: c.alpha, }
+}
+
+///|
+/// Export this `Color` as an sRGB `@moonrgba.Color`.
+pub fn Color::to_rgba(self : Color) -> @moonrgba.Color {
+  @moonrgba.Color::srgb(self.r, self.g, self.b, alpha=self.a)
+}
+
+///|
+/// Export this `Color` as a linear-sRGB `@moonrgba.Color`.
+pub fn Color::to_rgba_linear(self : Color) -> @moonrgba.Color {
+  @moonrgba.Color::srgb_linear(self.r, self.g, self.b, alpha=self.a)
+}
+
+///|
 /// Whether any dimension is zero. A zero-sized texture or copy is valid and
 /// does nothing.
 pub fn Extent3d::is_empty(self : Extent3d) -> Bool {

@@ -53,7 +53,7 @@
   <main class="sheet" id="main">
     <section class="mass pagehead reveal">
       <div>
-        <span class="micro">v0.1.2 · 13 packages · 699 declarations</span>
+        <span class="micro">v0.1.2 · 13 packages · 704 declarations</span>
         <h1 data-en="The whole public face, carved once" data-zh="公开接口，一次凿定">The whole public face, carved once</h1>
         <p data-en="Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase." data-zh="由各子包的 pkg.generated.mbti 与声明旁的文档注释生成，页面与源码因此不会各说一套。可在下方按名称、类型或短语筛选。">Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase.</p>
       </div>
@@ -72,12 +72,12 @@
           <a href="#pkg-hal"><b>04</b><span>hal</span><small>11</small></a>
           <a href="#pkg-hal-dx12"><b>05</b><span>hal/dx12</span><small>1</small></a>
           <a href="#pkg-hal-gles"><b>06</b><span>hal/gles</span><small>16</small></a>
-          <a href="#pkg-hal-memory"><b>07</b><span>hal/memory</span><small>10</small></a>
+          <a href="#pkg-hal-memory"><b>07</b><span>hal/memory</span><small>11</small></a>
           <a href="#pkg-hal-metal"><b>08</b><span>hal/metal</span><small>1</small></a>
           <a href="#pkg-hal-vulkan"><b>09</b><span>hal/vulkan</span><small>21</small></a>
           <a href="#pkg-laws"><b>10</b><span>laws</span><small>4</small></a>
           <a href="#pkg-shaders"><b>11</b><span>shaders</span><small>5</small></a>
-          <a href="#pkg-types"><b>12</b><span>types</span><small>335</small></a>
+          <a href="#pkg-types"><b>12</b><span>types</span><small>339</small></a>
           <a href="#pkg-web"><b>13</b><span>web</span><small>1</small></a>
       </aside>
 
@@ -1661,27 +1661,25 @@
         <header class="pkg-head">
           <span class="pkg-index">07</span>
           <h2>moonbitstack/moonwgpu/hal/memory</h2>
-          <span class="micro micro--bare">10 items</span>
+          <span class="micro micro--bare">11 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct Backend {
   limits : @types.Limits
   features : @types.Features
-  buffers : Map[UInt64, BufferRecord]
-  textures : Map[UInt64, TextureRecord]
-  views : Map[UInt64, @types.TextureViewId]
-  samplers : Map[UInt64, @types.SamplerDescriptor]
-  shader_modules : Map[UInt64, @types.ShaderModuleDescriptor]
-  shader_messages : Map[UInt64, Array[@types.CompilationMessage]]
-  bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
-  bind_groups : Map[UInt64, @types.BindGroupDescriptor]
-  pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
-  render_pipelines : Map[UInt64, @types.RenderPipelineDescriptor]
-  compute_pipelines : Map[UInt64, @types.ComputePipelineDescriptor]
-  query_sets : Map[UInt64, @types.QuerySetDescriptor]
-  external_textures : Map[UInt64, @types.ExternalTextureDescriptor]
+  buffers : @seq.SlotMap[BufferRecord]
+  textures : @seq.SlotMap[TextureRecord]
+  views : @seq.SlotMap[@types.TextureViewDescriptor]
+  samplers : @seq.SlotMap[@types.SamplerDescriptor]
+  shader_modules : @seq.SlotMap[ShaderModuleRecord]
+  bind_group_layouts : @seq.SlotMap[@types.BindGroupLayoutDescriptor]
+  bind_groups : @seq.SlotMap[@types.BindGroupDescriptor]
+  pipeline_layouts : @seq.SlotMap[@types.PipelineLayoutDescriptor]
+  render_pipelines : @seq.SlotMap[@types.RenderPipelineDescriptor]
+  compute_pipelines : @seq.SlotMap[@types.ComputePipelineDescriptor]
+  query_sets : @seq.SlotMap[@types.QuerySetDescriptor]
+  external_textures : @seq.SlotMap[@types.ExternalTextureDescriptor]
   submitted : Array[Array[@types.Command]]
-  mut next_id : UInt64
 }</pre>
           <p class="decl-doc">A backend that holds everything in memory. Pipelines, layouts and shader modules are stored as they were described; nothing is compiled, because this backend has no shader compiler. What it does execute is every command that moves bytes: clears and the four copies, which is what makes the read-back path testable without a GPU.</p>
         </div>
@@ -1722,6 +1720,13 @@
   features : @types.Features
 }</pre>
           <p class="decl-doc">The texture formats and limits a `Backend` was built with.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct ShaderModuleRecord {
+  descriptor : @types.ShaderModuleDescriptor
+  messages : Array[@types.CompilationMessage]
+}</pre>
+          <p class="decl-doc">A compiled shader module together with its compiler diagnostics.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct TextureRecord {
@@ -1938,7 +1943,7 @@
         <header class="pkg-head">
           <span class="pkg-index">12</span>
           <h2>moonbitstack/moonwgpu/types</h2>
-          <span class="micro micro--bare">335 items</span>
+          <span class="micro micro--bare">339 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub(all) enum AddressMode {
@@ -2276,7 +2281,23 @@
           <p class="decl-doc">Opaque black, the value a colour attachment clears to when the descriptor does not say.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Color::from_rgba(@moonrgba.Color) -&gt; Self</pre>
+          <p class="decl-doc">Convert a `@moonrgba.Color` into an sRGB `Color`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Color::from_rgba_linear(@moonrgba.Color) -&gt; Self</pre>
+          <p class="decl-doc">Convert a `@moonrgba.Color` into a linear-sRGB `Color`.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Color::new(r? : Double, g? : Double, b? : Double, a? : Double) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Color::to_rgba(Self) -&gt; @moonrgba.Color</pre>
+          <p class="decl-doc">Export this `Color` as an sRGB `@moonrgba.Color`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Color::to_rgba_linear(Self) -&gt; @moonrgba.Color</pre>
+          <p class="decl-doc">Export this `Color` as a linear-sRGB `@moonrgba.Color`.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub(all) struct ColorAttachment {

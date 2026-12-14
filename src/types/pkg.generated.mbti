@@ -3,6 +3,7 @@ package "moonbitstack/moonwgpu/types"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitstack/moonrgba",
 }
 
 // Values
@@ -224,7 +225,11 @@ pub(all) struct Color {
   a : Double
 }
 pub fn Color::black() -> Self
+pub fn Color::from_rgba(@moonrgba.Color) -> Self
+pub fn Color::from_rgba_linear(@moonrgba.Color) -> Self
 pub fn Color::new(r? : Double, g? : Double, b? : Double, a? : Double) -> Self
+pub fn Color::to_rgba(Self) -> @moonrgba.Color
+pub fn Color::to_rgba_linear(Self) -> @moonrgba.Color
 
 #derive(@debug.Debug)
 pub(all) struct ColorAttachment {
