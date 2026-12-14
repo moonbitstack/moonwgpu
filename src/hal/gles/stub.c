@@ -268,6 +268,7 @@ int64_t mwg_gl_context_create(void) {
 
   EGLint cfg_attrs[] = {
       EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+      EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
       EGL_RED_SIZE, 8,
       EGL_GREEN_SIZE, 8,
       EGL_BLUE_SIZE, 8,
@@ -277,12 +278,12 @@ int64_t mwg_gl_context_create(void) {
   EGLConfig cfg = NULL;
   EGLint ncfg = 0;
   if (!p_choose || !p_choose(dpy, cfg_attrs, &cfg, 1, &ncfg) || ncfg == 0) {
-    c->eglTerminate(dpy);
-    free(c);
-    dlclose(gl_lib);
-    dlclose(egl_lib);
-    set_gl_error("gles: eglChooseConfig failed");
-    return 0;
+    EGLint min_attrs[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_NONE};
+    if (p_choose) p_choose(dpy, min_attrs, &cfg, 1, &ncfg);
+  }
+  if (ncfg == 0) {
+    // Allow EGL_KHR_no_config_context on Mesa surfaceless displays.
+    cfg = NULL;
   }
 
   EGLint ctx_attrs[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 1, EGL_NONE};
