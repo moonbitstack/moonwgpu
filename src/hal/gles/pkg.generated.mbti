@@ -3,14 +3,65 @@ package "moonbitstack/moonwgpu/hal/gles"
 
 import {
   "moonbitstack/moonwgpu/hal",
+  "moonbitstack/moonwgpu/types",
 }
 
 // Values
-pub fn open() -> @hal.Unbound
+pub fn open() -> Backend
+
+pub fn to_glsl_es310(String) -> String
 
 // Errors
 
 // Types and methods
+pub struct Backend {
+  mut context : Int64
+  renderer_str : String
+  version_str : String
+  reason_str : String
+  buffers : Map[UInt64, GlBufferRecord]
+  textures : Map[UInt64, GlTextureRecord]
+  views : Map[UInt64, GlViewRecord]
+  shaders : Map[UInt64, GlShaderRecord]
+  bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
+  bind_groups : Map[UInt64, @types.BindGroupDescriptor]
+  pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
+  compute_pipelines : Map[UInt64, GlComputePipelineRecord]
+  mut next_id : UInt64
+}
+pub fn Backend::available(Self) -> Bool
+pub fn Backend::buffer_bytes(Self, @types.BufferId) -> Array[Byte] raise @hal.HalError
+pub fn Backend::close(Self) -> Unit
+pub fn Backend::reason(Self) -> String
+pub fn Backend::renderer(Self) -> String
+pub fn Backend::texture_bytes(Self, @types.TextureId, mip_level? : Int32) -> Array[Byte] raise @hal.HalError
+pub fn Backend::version(Self) -> String
+pub impl @hal.Hal for Backend
+
+pub struct GlBufferRecord {
+  handle : Int64
+  descriptor : @types.BufferDescriptor
+  mut destroyed : Bool
+}
+
+pub struct GlComputePipelineRecord {
+  program : Int64
+}
+
+pub struct GlShaderRecord {
+  glsl_es : String
+  messages : Array[@types.CompilationMessage]
+}
+
+pub struct GlTextureRecord {
+  handle : Int64
+  descriptor : @types.TextureDescriptor
+  mut destroyed : Bool
+}
+
+pub struct GlViewRecord {
+  texture_id : UInt64
+}
 
 // Type aliases
 

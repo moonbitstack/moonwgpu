@@ -1,6 +1,6 @@
 name = "moonbitstack/moonwgpu"
 
-version = "0.0.1"
+version = "0.1.0"
 
 readme = "README.md"
 
@@ -23,3 +23,7 @@ keywords = [
 description = "The WebGPU API for MoonBit."
 
 source = "src"
+
+import {
+  "moonbitstack/moonnaga@0.1.1",
+}

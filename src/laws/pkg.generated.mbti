@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbitstack/moonwgpu/laws"
+
+// Values
+pub fn align_copy_bytes_per_row(Int32) -> Int32
+
+pub fn align_uniform_offset(Int32) -> Int32
+
+pub fn bind_group_slot_valid(Int32, Int32) -> Bool
+
+pub fn buffer_range_in_bounds(Int32, Int32, Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

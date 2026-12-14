@@ -9,6 +9,9 @@
 import {
   "moonbitstack/moonwgpu/hal",
   "moonbitstack/moonwgpu/types",
+  "moonbitstack/moonnaga/compile",
+  "moonbitstack/moonnaga/valid",
+  "moonbitstack/moonnaga/back/spv",
   "moonbitlang/core/encoding/utf8",
 }
 

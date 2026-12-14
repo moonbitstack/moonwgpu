@@ -19,6 +19,7 @@ pub struct Backend {
   views : Map[UInt64, @types.TextureViewId]
   samplers : Map[UInt64, @types.SamplerDescriptor]
   shader_modules : Map[UInt64, @types.ShaderModuleDescriptor]
+  shader_messages : Map[UInt64, Array[@types.CompilationMessage]]
   bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
   bind_groups : Map[UInt64, @types.BindGroupDescriptor]
   pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]

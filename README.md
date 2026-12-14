@@ -49,8 +49,11 @@ The library is layered so that each question has one home:
 | `moonbitstack/moonwgpu/types` | The vocabulary: descriptors, enumerations, flag sets, the texture and vertex format tables, limits and features, surface configurations |
 | `moonbitstack/moonwgpu/core` | The rules: descriptor validation, usage tracking, command recording, error scopes |
 | `moonbitstack/moonwgpu/hal` | The contract a host implements: create, write, read, submit, and the `Surface` a window system fills |
-| `moonbitstack/moonwgpu/hal/memory` | A host that keeps everything in memory and executes every copy and clear for real |
-| `moonbitstack/moonwgpu/hal/vulkan`, `hal/metal`, `hal/dx12`, `hal/gles`, `web` | One package per graphics API: the name of the backend, the seam it will sit on, and a refusal until its C stub or host bridge exists |
+| `moonbitstack/moonwgpu/hal/memory` | A host that keeps everything in memory, validates WGSL via `moonnaga`, and executes every copy and clear for real |
+| `moonbitstack/moonwgpu/hal/vulkan` | Dynamic Vulkan loader (`lavapipe` & hardware GPUs) compiling WGSL directly to SPIR-V via `moonnaga` |
+| `moonbitstack/moonwgpu/hal/gles` | Dynamic headless EGL / OpenGL ES 3.1 backend compiling WGSL to GLSL ES 3.10 via `moonnaga` |
+| `moonbitstack/moonwgpu/hal/metal`, `hal/dx12`, `web` | One package per graphics API: the name of the backend, the seam it will sit on, and a refusal until its C stub or host bridge exists |
+| `moonbitstack/moonwgpu/laws` | Formal proof-checked alignment and bounds invariants (`moon prove`) |
 
 ## Install
 
@@ -351,16 +354,14 @@ to check the package.
 | Subresource layouts | tracked by the backend, one per mip level, and every use is a barrier from what it was to what it now is |
 | Read-back | a staging buffer and a copy on the same queue, for `read_texture`, `write_texture` and the examples |
 | Immediates | Vulkan push constants, in one 128-byte range on every pipeline layout |
-| Shaders | SPIR-V, which is what `ShaderModuleDescriptor::spirv` takes; a WGSL module is created with an error a caller can read, and a pipeline built on it refuses |
+| Shaders | SPIR-V (`ShaderModuleDescriptor::spirv`) and WGSL (`ShaderModuleDescriptor::wgsl`) compiled directly to SPIR-V via `moonnaga` |
 
-The shaders the examples and the tests use are compiled from the GLSL in
-`scripts/shaders` by `scripts/build_shaders.py`, which writes the words into
-`src/shaders/modules.mbt`. That is where the wrapper's shader compiler will plug
-in: the same words, from WGSL instead of GLSL.
+## Conformance
 
-A surface needs a window system, so `Surface` is still the windowing layer's job
-and a native canvas arrives with it; `hal/gles` also stays pending until the
-windowing layer lands.
+- **Specification drift**: `scripts/spec_drift.py` verifies `TextureFormat`, `VertexFormat`, and `FeatureName` against the pinned W3C WebGPU spec (`spec/spec/index.bs`).
+- **CTS & backend parity**: `scripts/cts_index.py` / `scripts/cts_check.py` verify the WebGPU CTS ledger, `scripts/targets.py --check` enforces identical test counts across all four targets (`wasm`, `wasm-gc`, `js`, `native`), and `conformance/js/run.mjs` drives the JS host facade.
+- **Live GPU drivers**: `vulkan` CI runs against Mesa `lavapipe` (`MOONWGPU_VULKAN_LIVE=1`), including direct `moonnaga` WGSL compilation and `set=0`/`set=1` multi-bind-group compute; `gles` CI runs against headless Mesa EGL/OpenGL ES 3.1 (`MOONWGPU_GLES_LIVE=1`).
+- **Formal invariants**: `src/laws` is verified with `moon prove` + `z3` in CI.
 
 ## Backends
 

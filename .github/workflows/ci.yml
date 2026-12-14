@@ -58,6 +58,22 @@ jobs:
             fi
           done
 
+      - name: formal proof (moon prove)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y z3
+          moon prove src/laws
+
+      - name: the skills are valid
+        if: runner.os == 'Linux'
+        run: |
+          for dir in docs/skills/*/; do
+            case "$dir" in *CHANGE-ME*) continue ;; esac
+            [ -f "$dir/SKILL.md" ] || continue
+            pipx run --spec skills-ref agentskills validate "$dir"
+          done
+
       - name: lint (fmt is clean)
         run: |
           moon fmt && git diff --exit-code
@@ -173,6 +189,38 @@ jobs:
 
       - name: the example runs on the device
         run: moon run src/examples/05-device --target native
+
+  gles:
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: install Mesa EGL/GLES 3.1 software driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgles2 libgl1-mesa-dri mesa-utils
+
+      - name: install moonbit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: post install
+        run: |
+          moon version --all
+          moon update
+
+      - name: the GLES backend executes copies, clears, and WGSL compute
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          EGL_PLATFORM: "surfaceless"
+          MOONWGPU_GLES_LIVE: "1"
+        run: moon test --target native
 
   docs:
     permissions:

@@ -53,12 +53,12 @@
   <main class="sheet" id="main">
     <section class="mass pagehead reveal">
       <div>
-        <span class="micro">v0.0.1 · 12 packages · 680 declarations</span>
+        <span class="micro">v0.1.0 · 13 packages · 699 declarations</span>
         <h1 data-en="The whole public face, carved once" data-zh="公开接口，一次凿定">The whole public face, carved once</h1>
         <p data-en="Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase." data-zh="由各子包的 pkg.generated.mbti 与声明旁的文档注释生成，页面与源码因此不会各说一套。可在下方按名称、类型或短语筛选。">Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase.</p>
       </div>
       <div class="pagehead-aside">
-        <b>12</b>
+        <b>13</b>
         <span data-en="packages" data-zh="子包">packages</span>
       </div>
     </section>
@@ -71,13 +71,14 @@
           <a href="#pkg-core"><b>03</b><span>core</span><small>93</small></a>
           <a href="#pkg-hal"><b>04</b><span>hal</span><small>11</small></a>
           <a href="#pkg-hal-dx12"><b>05</b><span>hal/dx12</span><small>1</small></a>
-          <a href="#pkg-hal-gles"><b>06</b><span>hal/gles</span><small>1</small></a>
+          <a href="#pkg-hal-gles"><b>06</b><span>hal/gles</span><small>16</small></a>
           <a href="#pkg-hal-memory"><b>07</b><span>hal/memory</span><small>10</small></a>
           <a href="#pkg-hal-metal"><b>08</b><span>hal/metal</span><small>1</small></a>
           <a href="#pkg-hal-vulkan"><b>09</b><span>hal/vulkan</span><small>21</small></a>
-          <a href="#pkg-shaders"><b>10</b><span>shaders</span><small>5</small></a>
-          <a href="#pkg-types"><b>11</b><span>types</span><small>335</small></a>
-          <a href="#pkg-web"><b>12</b><span>web</span><small>1</small></a>
+          <a href="#pkg-laws"><b>10</b><span>laws</span><small>4</small></a>
+          <a href="#pkg-shaders"><b>11</b><span>shaders</span><small>5</small></a>
+          <a href="#pkg-types"><b>12</b><span>types</span><small>335</small></a>
+          <a href="#pkg-web"><b>13</b><span>web</span><small>1</small></a>
       </aside>
 
       <div class="docbody">
@@ -1561,11 +1562,99 @@
         <header class="pkg-head">
           <span class="pkg-index">06</span>
           <h2>moonbitstack/moonwgpu/hal/gles</h2>
-          <span class="micro micro--bare">1 items</span>
+          <span class="micro micro--bare">16 items</span>
         </header>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn open() -&gt; @hal.Unbound</pre>
-          <p class="decl-doc">The OpenGL ES backend, as a name. The package exists so that the backend has its own place in the tree and its own dependency edge: nothing above `hal` may name it, and it may not name anything above `hal`. What it does not have yet is a surface: until the C stub exists, `open` returns a backend that refuses every call with the reason below.</p>
+          <pre class="decl-sig" data-nocheck>pub fn open() -&gt; Backend</pre>
+          <p class="decl-doc">Open a headless OpenGL ES 3.1 backend if `libEGL.so.1` and `libGLESv2.so.2` are available.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn to_glsl_es310(String) -&gt; String</pre>
+          <p class="decl-doc">Convert Vulkan GLSL 450 emitted by `moonnaga/back/glsl` into OpenGL ES 3.1 GLSL.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct Backend {
+  mut context : Int64
+  renderer_str : String
+  version_str : String
+  reason_str : String
+  buffers : Map[UInt64, GlBufferRecord]
+  textures : Map[UInt64, GlTextureRecord]
+  views : Map[UInt64, GlViewRecord]
+  shaders : Map[UInt64, GlShaderRecord]
+  bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
+  bind_groups : Map[UInt64, @types.BindGroupDescriptor]
+  pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
+  compute_pipelines : Map[UInt64, GlComputePipelineRecord]
+  mut next_id : UInt64
+}</pre>
+          <p class="decl-doc">OpenGL ES 3.1 / headless EGL hardware abstraction backend.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::available(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Whether an OpenGL ES 3.1 context is active.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::buffer_bytes(Self, @types.BufferId) -&gt; Array[Byte] raise @hal.HalError</pre>
+          <p class="decl-doc">Every byte of a buffer.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::close(Self) -&gt; Unit</pre>
+          <p class="decl-doc">Release all GL resources and destroy the EGL context.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::reason(Self) -&gt; String</pre>
+          <p class="decl-doc">Reason why the backend is unavailable, or `""` when available.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::renderer(Self) -&gt; String</pre>
+          <p class="decl-doc">GL_RENDERER string reported by the driver.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::texture_bytes(Self, @types.TextureId, mip_level? : Int32) -&gt; Array[Byte] raise @hal.HalError</pre>
+          <p class="decl-doc">Every texel of one mip level, packed row by row.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::version(Self) -&gt; String</pre>
+          <p class="decl-doc">GL_VERSION string reported by the driver.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @hal.Hal for Backend</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct GlBufferRecord {
+  handle : Int64
+  descriptor : @types.BufferDescriptor
+  mut destroyed : Bool
+}</pre>
+          <p class="decl-doc">Buffer record held by the GLES backend.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct GlComputePipelineRecord {
+  program : Int64
+}</pre>
+          <p class="decl-doc">Compute pipeline record held by the GLES backend.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct GlShaderRecord {
+  glsl_es : String
+  messages : Array[@types.CompilationMessage]
+}</pre>
+          <p class="decl-doc">Compiled shader record held by the GLES backend.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct GlTextureRecord {
+  handle : Int64
+  descriptor : @types.TextureDescriptor
+  mut destroyed : Bool
+}</pre>
+          <p class="decl-doc">Texture record held by the GLES backend.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct GlViewRecord {
+  texture_id : UInt64
+}</pre>
+          <p class="decl-doc">Texture view mapping held by the GLES backend.</p>
         </div>
       </section>
       <section class="pkg" id="pkg-hal-memory" data-pkg="moonbitstack/moonwgpu/hal/memory">
@@ -1583,6 +1672,7 @@
   views : Map[UInt64, @types.TextureViewId]
   samplers : Map[UInt64, @types.SamplerDescriptor]
   shader_modules : Map[UInt64, @types.ShaderModuleDescriptor]
+  shader_messages : Map[UInt64, Array[@types.CompilationMessage]]
   bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
   bind_groups : Map[UInt64, @types.BindGroupDescriptor]
   pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
@@ -1794,9 +1884,32 @@
 }</pre>
         </div>
       </section>
-      <section class="pkg" id="pkg-shaders" data-pkg="moonbitstack/moonwgpu/shaders">
+      <section class="pkg" id="pkg-laws" data-pkg="moonbitstack/moonwgpu/laws">
         <header class="pkg-head">
           <span class="pkg-index">10</span>
+          <h2>moonbitstack/moonwgpu/laws</h2>
+          <span class="micro micro--bare">4 items</span>
+        </header>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn align_copy_bytes_per_row(Int32) -&gt; Int32</pre>
+          <p class="decl-doc">Align a copy row byte count up to WebGPU's 256-byte `COPY_BYTES_PER_ROW_ALIGNMENT`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn align_uniform_offset(Int32) -&gt; Int32</pre>
+          <p class="decl-doc">Align a uniform buffer dynamic offset up to 256 bytes.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn bind_group_slot_valid(Int32, Int32) -&gt; Bool</pre>
+          <p class="decl-doc">Check whether a bind group slot index lies within `[0, max_groups)`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn buffer_range_in_bounds(Int32, Int32, Int32) -&gt; Bool</pre>
+          <p class="decl-doc">Check whether a buffer slice `[offset, offset + size)` fits within `total` bytes.</p>
+        </div>
+      </section>
+      <section class="pkg" id="pkg-shaders" data-pkg="moonbitstack/moonwgpu/shaders">
+        <header class="pkg-head">
+          <span class="pkg-index">11</span>
           <h2>moonbitstack/moonwgpu/shaders</h2>
           <span class="micro micro--bare">5 items</span>
         </header>
@@ -1823,7 +1936,7 @@
       </section>
       <section class="pkg" id="pkg-types" data-pkg="moonbitstack/moonwgpu/types">
         <header class="pkg-head">
-          <span class="pkg-index">11</span>
+          <span class="pkg-index">12</span>
           <h2>moonbitstack/moonwgpu/types</h2>
           <span class="micro micro--bare">335 items</span>
         </header>
@@ -3903,7 +4016,7 @@
       </section>
       <section class="pkg" id="pkg-web" data-pkg="moonbitstack/moonwgpu/web">
         <header class="pkg-head">
-          <span class="pkg-index">12</span>
+          <span class="pkg-index">13</span>
           <h2>moonbitstack/moonwgpu/web</h2>
           <span class="micro micro--bare">1 items</span>
         </header>
@@ -3919,7 +4032,7 @@
 
   <footer class="plinth">
     <div class="plinth-inner">
-      <span>moonwgpu · v0.0.1 · Apache-2.0</span>
+      <span>moonwgpu · v0.1.0 · Apache-2.0</span>
       <div class="plinth-links">
         <a href="./" data-en="Monolith" data-zh="凿石">Monolith</a>
         <a href="./guide.html" data-en="Guide" data-zh="指南">Guide</a>

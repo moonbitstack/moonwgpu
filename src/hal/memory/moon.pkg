@@ -4,4 +4,6 @@
 import {
   "moonbitstack/moonwgpu/types",
   "moonbitstack/moonwgpu/hal",
+  "moonbitstack/moonnaga/compile",
+  "moonbitstack/moonnaga/valid",
 }

@@ -13,6 +13,21 @@ decides whether the work runs on a graphics API, in a browser, or in memory.
 moon add moonbitstack/moonwgpu
 ```
 
+## WGSL compilation & GLES
+
+`ShaderModuleDescriptor::wgsl` is compiled via `moonnaga` (`get_compilation_info()` reports parse/validation diagnostics with line and column). Both `hal/vulkan` (WGSL -> SPIR-V) and `hal/gles` (WGSL -> GLSL ES 3.10 over headless EGL) execute compute dispatches, buffer copies, and texture clears.
+
+```moonbit check
+test {
+  let backend = @memory.Backend::new()
+  let device = @moonwgpu.Instance::new(backend~).request_adapter().request_device()
+  let bad = device.create_shader_module(
+    descriptor=@types.ShaderModuleDescriptor::wgsl(source="fn broken( {"),
+  )
+  assert_true(bad.get_compilation_info().messages.length() > 0)
+}
+```
+
 ## A device over the memory backend
 
 The memory backend is the one that needs nothing: it holds resources in memory

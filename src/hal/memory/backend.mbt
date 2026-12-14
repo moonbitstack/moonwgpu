@@ -41,6 +41,7 @@ pub struct Backend {
   views : Map[UInt64, @types.TextureViewId]
   samplers : Map[UInt64, @types.SamplerDescriptor]
   shader_modules : Map[UInt64, @types.ShaderModuleDescriptor]
+  shader_messages : Map[UInt64, Array[@types.CompilationMessage]]
   bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
   bind_groups : Map[UInt64, @types.BindGroupDescriptor]
   pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
@@ -74,6 +75,7 @@ pub fn Backend::with_capabilities(capabilities : Capabilities) -> Backend {
     views: Map([]),
     samplers: Map([]),
     shader_modules: Map([]),
+    shader_messages: Map([]),
     bind_group_layouts: Map([]),
     bind_groups: Map([]),
     pipeline_layouts: Map([]),
@@ -285,6 +287,33 @@ pub impl @hal.Hal for Backend with fn create_sampler(self, descriptor) -> @types
 pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> @types.ShaderModuleId raise @hal.HalError {
   let id = self.allocate()
   self.shader_modules[id] = descriptor
+  let msgs : Array[@types.CompilationMessage] = match descriptor.code {
+    @types.ShaderSource::Wgsl(source) =>
+      match @compile.parse(source) {
+        Err(e) =>
+          [
+            @types.CompilationMessage::new(
+              message=e.message,
+              kind=@types.CompilationMessageType::Error,
+              line_num=e.line,
+              line_pos=e.column,
+            ),
+          ]
+        Ok(shader) =>
+          match @valid.validate(shader, capabilities=@valid.capabilities_all) {
+            Err(e) =>
+              [
+                @types.CompilationMessage::new(
+                  message=e.message,
+                  kind=@types.CompilationMessageType::Error,
+                ),
+              ]
+            Ok(_) => []
+          }
+      }
+    @types.ShaderSource::SpirV(_) => []
+  }
+  self.shader_messages[id] = msgs
   @types.ShaderModuleId::from_raw(id)
 }
 
@@ -336,9 +365,10 @@ pub impl @hal.Hal for Backend with fn create_query_set(self, descriptor) -> @typ
 pub impl @hal.Hal for Backend with fn compilation_info(self, id) -> Array[
   @types.CompilationMessage,
 ] {
-  ignore(self)
-  ignore(id)
-  []
+  match self.shader_messages.get(id.raw()) {
+    Some(msgs) => msgs
+    None => []
+  }
 }
 
 ///|
