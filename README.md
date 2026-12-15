@@ -2,7 +2,7 @@
 
 <img src="docs/assets/logo.svg" alt="moonwgpu: the letter W cut in stone" width="104" height="104" />
 
-# moonwgpu
+# Web Graphics Processing Unit Implement of MoonBit
 
 **The WebGPU specification, cut in stone.**
 
