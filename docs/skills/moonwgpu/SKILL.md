@@ -113,6 +113,23 @@ test {
 }
 ```
 
+## Color interop & `SlotMap` memory backend
+
+Convert between `@moonrgba.Color` and `@types.Color` with `Color::from_rgba`,
+`to_rgba`, `from_rgba_linear`, and `to_rgba_linear`. The `hal/memory` backend
+tracks buffers, textures, views, samplers, and pipelines in generational
+`@stlseq.SlotMap` tables.
+
+```moonbit check
+test {
+  let css = @moonrgba.Color::srgb(0.5, 0.25, 0.75, alpha=0.8)
+  let srgb = @types.Color::from_rgba(css)
+  assert_true((srgb.to_rgba().x - 0.5).abs() < 1.0e-9)
+  let lin = @types.Color::from_rgba_linear(css)
+  assert_true((lin.to_rgba_linear().to_srgb().x - 0.5).abs() < 1.0e-6)
+}
+```
+
 ## Recording a pass
 
 A pass records; the queue validates and submits. A draw needs a pipeline set

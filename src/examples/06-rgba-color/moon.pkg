@@ -1,0 +1,9 @@
+// An executable example: `moon run src/examples/06-rgba-color`.
+pkgtype(kind: "executable")
+
+import {
+  "moonbitstack/moonrgba",
+  "moonbitstack/moonwgpu",
+  "moonbitstack/moonwgpu/hal/memory",
+  "moonbitstack/moonwgpu/types",
+}

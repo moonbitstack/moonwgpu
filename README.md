@@ -49,7 +49,7 @@ The library is layered so that each question has one home:
 | `moonbitstack/moonwgpu/types` | The vocabulary: descriptors, enumerations, flag sets, the texture and vertex format tables, limits and features, surface configurations |
 | `moonbitstack/moonwgpu/core` | The rules: descriptor validation, usage tracking, command recording, error scopes |
 | `moonbitstack/moonwgpu/hal` | The contract a host implements: create, write, read, submit, and the `Surface` a window system fills |
-| `moonbitstack/moonwgpu/hal/memory` | A host that keeps everything in memory, validates WGSL via `moonnaga`, and executes every copy and clear for real |
+| `moonbitstack/moonwgpu/hal/memory` | A host that keeps everything in memory (backed by generational `SlotMap` resource tables), validates WGSL via `moonnaga`, and executes every copy and clear for real |
 | `moonbitstack/moonwgpu/hal/vulkan` | Dynamic Vulkan loader (`lavapipe` & hardware GPUs) compiling WGSL directly to SPIR-V via `moonnaga` |
 | `moonbitstack/moonwgpu/hal/gles` | Dynamic headless EGL / OpenGL ES 3.1 backend compiling WGSL to GLSL ES 3.10 via `moonnaga` |
 | `moonbitstack/moonwgpu/hal/metal`, `hal/dx12`, `web` | One package per graphics API: the name of the backend, the seam it will sit on, and a refusal until its C stub or host bridge exists |
@@ -355,6 +355,25 @@ to check the package.
 | Read-back | a staging buffer and a copy on the same queue, for `read_texture`, `write_texture` and the examples |
 | Immediates | Vulkan push constants, in one 128-byte range on every pipeline layout |
 | Shaders | SPIR-V (`ShaderModuleDescriptor::spirv`) and WGSL (`ShaderModuleDescriptor::wgsl`) compiled directly to SPIR-V via `moonnaga` |
+
+## Color interop & `SlotMap` memory tables
+
+`@types.Color` converts to and from `@moonrgba.Color` (`from_rgba`, `to_rgba`,
+`from_rgba_linear`, `to_rgba_linear`), while `hal/memory` stores device
+resources in generational `@stlseq.SlotMap` tables:
+
+```moonbit check
+test {
+  let css = @moonrgba.Color::srgb(0.5, 0.25, 0.75, alpha=0.8)
+  let srgb = @types.Color::from_rgba(css)
+  assert_true((srgb.to_rgba().x - 0.5).abs() < 1.0e-9)
+  let lin = @types.Color::from_rgba_linear(css)
+  assert_true(lin.r < 0.25 && lin.r > 0.20)
+}
+```
+
+See [`src/examples/06-rgba-color`](src/examples/06-rgba-color/main.mbt) for a
+runnable example.
 
 ## Conformance
 
