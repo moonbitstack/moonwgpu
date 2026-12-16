@@ -53,7 +53,7 @@
   <main class="sheet" id="main">
     <section class="mass pagehead reveal">
       <div>
-        <span class="micro">v0.1.4 · 13 packages · 704 declarations</span>
+        <span class="micro">v0.1.5 · 13 packages · 708 declarations</span>
         <h1 data-en="The whole public face, carved once" data-zh="公开接口，一次凿定">The whole public face, carved once</h1>
         <p data-en="Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase." data-zh="由各子包的 pkg.generated.mbti 与声明旁的文档注释生成，页面与源码因此不会各说一套。可在下方按名称、类型或短语筛选。">Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase.</p>
       </div>
@@ -66,7 +66,7 @@
     <div class="docgrid">
       <aside class="rail reveal" aria-label="Packages">
         <span class="rail-title" data-en="Packages" data-zh="子包目录">Packages</span>
-        <a href="#pkg-root"><b>01</b><span>moonwgpu</span><small>201</small></a>
+        <a href="#pkg-root"><b>01</b><span>moonwgpu</span><small>205</small></a>
           <a href="#pkg-bindings-js"><b>02</b><span>bindings/js</span><small>0</small></a>
           <a href="#pkg-core"><b>03</b><span>core</span><small>93</small></a>
           <a href="#pkg-hal"><b>04</b><span>hal</span><small>11</small></a>
@@ -93,7 +93,7 @@
         <header class="pkg-head">
           <span class="pkg-index">01</span>
           <h2>moonbitstack/moonwgpu</h2>
-          <span class="micro micro--bare">201 items</span>
+          <span class="micro micro--bare">205 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct Adapter {
@@ -121,8 +121,12 @@
           <p class="decl-doc">The limits this adapter offers.</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn Adapter::request_device(Self, descriptor? : DeviceDescriptor) -&gt; Device raise @core.Refused</pre>
+          <pre class="decl-sig" data-nocheck>pub fn Adapter::request_device(Self, descriptor? : DeviceDescriptor, loc~ : SourceLoc) -&gt; Device raise @core.Refused</pre>
           <p class="decl-doc">Create a device, checking that everything asked for is offered. https://www.w3.org/TR/webgpu/#dom-gpuadapter-requestdevice</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[R] Adapter::with_device(Self, (Device) -&gt; R raise, descriptor? : DeviceDescriptor, loc~ : SourceLoc) -&gt; R raise</pre>
+          <p class="decl-doc">Request a device from `self`, run `f`, and destroy the device via `defer` even if `f` raises.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub(all) struct AdapterInfo {
@@ -439,7 +443,7 @@
           <p class="decl-doc">A `GPUBindGroupLayoutDescriptor` to a bind group layout.</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn Device::create_buffer(Self, descriptor~ : @types.BufferDescriptor) -&gt; Buffer raise @core.Refused</pre>
+          <pre class="decl-sig" data-nocheck>pub fn Device::create_buffer(Self, descriptor~ : @types.BufferDescriptor, loc~ : SourceLoc) -&gt; Buffer raise @core.Refused</pre>
           <p class="decl-doc">A `GPUBufferDescriptor` to a buffer. https://www.w3.org/TR/webgpu/#dom-gpudevice-createbuffer</p>
         </div>
         <div class="decl">
@@ -545,6 +549,18 @@
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Device::uncapturederror_handler(Self) -&gt; ((@core.Refused) -&gt; Unit)?</pre>
           <p class="decl-doc">The handler set by `set_uncapturederror_handler`, if any.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[R] Device::with_buffer(Self, descriptor~ : @types.BufferDescriptor, (Buffer) -&gt; R raise, loc~ : SourceLoc) -&gt; R raise</pre>
+          <p class="decl-doc">Create a `Buffer`, run `f`, and destroy the buffer via `defer` even if `f` raises.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[R] Device::with_query_set(Self, descriptor~ : @types.QuerySetDescriptor, (QuerySet) -&gt; R raise, loc~ : SourceLoc) -&gt; R raise</pre>
+          <p class="decl-doc">Create a `QuerySet`, run `f`, and destroy the query set via `defer` even if `f` raises.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[R] Device::with_texture(Self, descriptor~ : @types.TextureDescriptor, (Texture) -&gt; R raise, loc~ : SourceLoc) -&gt; R raise</pre>
+          <p class="decl-doc">Create a `Texture`, run `f`, and destroy the texture via `defer` even if `f` raises.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub(all) struct DeviceDescriptor {
@@ -4053,7 +4069,7 @@
 
   <footer class="plinth">
     <div class="plinth-inner">
-      <span>moonwgpu · v0.1.4 · Apache-2.0</span>
+      <span>moonwgpu · v0.1.5 · Apache-2.0</span>
       <div class="plinth-links">
         <a href="./" data-en="Monolith" data-zh="凿石">Monolith</a>
         <a href="./guide.html" data-en="Guide" data-zh="指南">Guide</a>

@@ -156,10 +156,13 @@ pub fn Device::pop_error_scope(
 ///|
 /// A `GPUBufferDescriptor` to a buffer.
 /// https://www.w3.org/TR/webgpu/#dom-gpudevice-createbuffer
+#callsite(autofill(loc))
 pub fn Device::create_buffer(
   self : Device,
   descriptor~ : @types.BufferDescriptor,
+  loc~ : SourceLoc,
 ) -> Buffer raise @core.Refused {
+  ignore(loc)
   let id = self.hub.create_buffer(descriptor)
   {
     device: self,
@@ -182,6 +185,65 @@ pub fn Device::create_texture(
 ) -> Texture raise @core.Refused {
   let id = self.hub.create_texture(descriptor)
   { device: self, id, descriptor, destroyed: false, }
+}
+
+///|
+/// Request a device from `self`, run `f`, and destroy the device via `defer`
+/// even if `f` raises.
+#callsite(autofill(loc))
+pub fn[R] Adapter::with_device(
+  self : Adapter,
+  f : (Device) -> R raise,
+  descriptor~ : DeviceDescriptor = DeviceDescriptor::new(),
+  loc~ : SourceLoc,
+) -> R raise {
+  let device = self.request_device(descriptor~, loc~)
+  defer device.destroy()
+  f(device)
+}
+
+///|
+/// Create a `Buffer`, run `f`, and destroy the buffer via `defer` even if `f` raises.
+#callsite(autofill(loc))
+pub fn[R] Device::with_buffer(
+  self : Device,
+  descriptor~ : @types.BufferDescriptor,
+  f : (Buffer) -> R raise,
+  loc~ : SourceLoc,
+) -> R raise {
+  let buf = self.create_buffer(descriptor~, loc~)
+  defer buf.destroy()
+  f(buf)
+}
+
+///|
+/// Create a `Texture`, run `f`, and destroy the texture via `defer` even if `f` raises.
+#callsite(autofill(loc))
+pub fn[R] Device::with_texture(
+  self : Device,
+  descriptor~ : @types.TextureDescriptor,
+  f : (Texture) -> R raise,
+  loc~ : SourceLoc,
+) -> R raise {
+  ignore(loc)
+  let tex = self.create_texture(descriptor~)
+  defer tex.destroy()
+  f(tex)
+}
+
+///|
+/// Create a `QuerySet`, run `f`, and destroy the query set via `defer` even if `f` raises.
+#callsite(autofill(loc))
+pub fn[R] Device::with_query_set(
+  self : Device,
+  descriptor~ : @types.QuerySetDescriptor,
+  f : (QuerySet) -> R raise,
+  loc~ : SourceLoc,
+) -> R raise {
+  ignore(loc)
+  let qs = self.create_query_set(descriptor~)
+  defer qs.destroy()
+  f(qs)
 }
 
 ///|

@@ -23,7 +23,10 @@ pub fn Adapter::features(Self) -> @types.Features
 pub fn Adapter::info(Self) -> AdapterInfo
 pub fn Adapter::is_fallback_adapter(Self) -> Bool
 pub fn Adapter::limits(Self) -> @types.Limits
-pub fn Adapter::request_device(Self, descriptor? : DeviceDescriptor) -> Device raise @core.Refused
+#callsite(autofill(loc))
+pub fn Adapter::request_device(Self, descriptor? : DeviceDescriptor, loc~ : SourceLoc) -> Device raise @core.Refused
+#callsite(autofill(loc))
+pub fn[R] Adapter::with_device(Self, (Device) -> R raise, descriptor? : DeviceDescriptor, loc~ : SourceLoc) -> R raise
 
 #derive(Eq, @debug.Debug)
 pub(all) struct AdapterInfo {
@@ -153,7 +156,8 @@ pub fn Device::backend_name(Self) -> String
 pub fn Device::clear_uncaptured_errors(Self) -> Unit
 pub fn Device::create_bind_group(Self, descriptor~ : @types.BindGroupDescriptor) -> BindGroup raise @core.Refused
 pub fn Device::create_bind_group_layout(Self, descriptor~ : @types.BindGroupLayoutDescriptor) -> BindGroupLayout raise @core.Refused
-pub fn Device::create_buffer(Self, descriptor~ : @types.BufferDescriptor) -> Buffer raise @core.Refused
+#callsite(autofill(loc))
+pub fn Device::create_buffer(Self, descriptor~ : @types.BufferDescriptor, loc~ : SourceLoc) -> Buffer raise @core.Refused
 pub fn Device::create_command_encoder(Self, label? : String) -> CommandEncoder
 pub fn Device::create_compute_pipeline(Self, descriptor~ : @types.ComputePipelineDescriptor) -> ComputePipeline raise @core.Refused
 pub fn Device::create_compute_pipeline_async(Self, descriptor~ : @types.ComputePipelineDescriptor) -> ComputePipeline raise @core.Refused
@@ -180,6 +184,12 @@ pub fn Device::report_error(Self, @core.Refused) -> @core.Refused
 pub fn Device::set_uncapturederror_handler(Self, ((@core.Refused) -> Unit)?) -> Unit
 pub fn Device::uncaptured_errors(Self) -> Array[@core.Refused]
 pub fn Device::uncapturederror_handler(Self) -> ((@core.Refused) -> Unit)?
+#callsite(autofill(loc))
+pub fn[R] Device::with_buffer(Self, descriptor~ : @types.BufferDescriptor, (Buffer) -> R raise, loc~ : SourceLoc) -> R raise
+#callsite(autofill(loc))
+pub fn[R] Device::with_query_set(Self, descriptor~ : @types.QuerySetDescriptor, (QuerySet) -> R raise, loc~ : SourceLoc) -> R raise
+#callsite(autofill(loc))
+pub fn[R] Device::with_texture(Self, descriptor~ : @types.TextureDescriptor, (Texture) -> R raise, loc~ : SourceLoc) -> R raise
 
 #derive(@debug.Debug)
 pub(all) struct DeviceDescriptor {

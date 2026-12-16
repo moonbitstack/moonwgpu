@@ -171,10 +171,13 @@ pub fn Adapter::is_fallback_adapter(self : Adapter) -> Bool {
 ///|
 /// Create a device, checking that everything asked for is offered.
 /// https://www.w3.org/TR/webgpu/#dom-gpuadapter-requestdevice
+#callsite(autofill(loc))
 pub fn Adapter::request_device(
   self : Adapter,
   descriptor~ : DeviceDescriptor = DeviceDescriptor::new(),
+  loc~ : SourceLoc,
 ) -> Device raise @core.Refused {
+  ignore(loc)
   // Every requested feature has to be offered, and so does everything it
   // depends on.
   for feature in descriptor.required_features.names() {
