@@ -898,6 +898,6 @@ pub fn TextureFormat::info(self : TextureFormat) -> FormatInfo {
         copy_dst: false,
         feature: Some(FeatureName::Depth32floatStencil8),
       }
-    _ => compressed_format_info(self)
+    _ => self.compressed_format_info()
   }
 }

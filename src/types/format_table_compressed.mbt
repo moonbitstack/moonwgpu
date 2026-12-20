@@ -3,7 +3,7 @@
 
 ///|
 /// Capabilities for compressed texture formats (BC, ETC2, EAC, ASTC).
-fn compressed_format_info(self : TextureFormat) -> FormatInfo {
+fn TextureFormat::compressed_format_info(self : TextureFormat) -> FormatInfo {
   match self {
     Bc1RgbaUnorm =>
       {
