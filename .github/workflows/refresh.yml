@@ -9,7 +9,7 @@ name: Refresh the pinned references
 
 on:
   schedule:
-    - cron: "17 3 1,15 * *"
+    - cron: "50 23 1,16 * *"
   workflow_dispatch:
 
 permissions:
