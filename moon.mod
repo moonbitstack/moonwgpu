@@ -1,6 +1,6 @@
 name = "moonbitstack/moonwgpu"
 
-version = "0.1.7"
+version = "0.2.0"
 
 readme = "README.md"
 
@@ -17,7 +17,11 @@ keywords = [
   "shader",
   "wgsl",
   "rendering",
-  "moonbit",
+  "wgpu-rs",
+  "dawn",
+  "vulkan",
+  "metal",
+  "dx12",
 ]
 
 description = "The WebGPU API for MoonBit."
@@ -25,7 +29,7 @@ description = "The WebGPU API for MoonBit."
 source = "src"
 
 import {
-  "moonbitstack/moonnaga@0.1.3",
-  "moonbitstack/moonrgba@0.2.3",
-  "moonbitstack/moonstl@0.6.1",
+  "moonbitstack/moonnaga@0.2.0",
+  "moonbitstack/moonrgba@0.3.0",
+  "moonbitstack/moonstl@0.7.0",
 }

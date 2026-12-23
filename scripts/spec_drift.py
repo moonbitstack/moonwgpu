@@ -27,8 +27,8 @@ SPEC = ROOT / "spec" / "spec" / "index.bs"
 
 # (spec enum, the MoonBit file that transcribes it, the MoonBit enum)
 TABLES = [
-    ("GPUTextureFormat", "src/types/texture_format.mbt", "TextureFormat"),
-    ("GPUVertexFormat", "src/types/vertex_format.mbt", "VertexFormat"),
+    ("GPUTextureFormat", "src/types/texfmt.mbt", "TextureFormat"),
+    ("GPUVertexFormat", "src/types/vtxfmt.mbt", "VertexFormat"),
     ("GPUFeatureName", "src/types/features.mbt", "FeatureName"),
 ]
 
