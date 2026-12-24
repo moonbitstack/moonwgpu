@@ -62,12 +62,103 @@ pub struct SamplerRecord {
 }
 
 ///|
+/// A Metal query set backed by either an occlusion visibility buffer or a
+/// timestamp `MTLCounterSampleBuffer`.
+pub struct QuerySetRecord {
+  handle : Int64
+  descriptor : @types.QuerySetDescriptor
+  mut destroyed : Bool
+}
+
+///|
+/// An imported external texture backed by a Metal texture holding the decoded
+/// host frame pixels.
+pub struct ExternalTextureRecord {
+  handle : Int64
+  descriptor : @types.ExternalTextureDescriptor
+  mut destroyed : Bool
+}
+
+///|
+/// Capabilities probed directly from the open `MTLDevice`.
+pub struct DeviceCaps {
+  supports_bc : Bool
+  supports_apple2 : Bool
+  supports_apple3 : Bool
+  supports_apple6 : Bool
+  supports_mac2 : Bool
+  supports_f32_filtering : Bool
+  supports_timestamp_stage : Bool
+  supports_timestamp_draw : Bool
+  supports_timestamp_dispatch : Bool
+  has_unified_memory : Bool
+  max_buffer_length : Int64
+  max_threads_per_threadgroup : Int64
+  recommended_max_working_set : Int64
+  supports_metal3 : Bool
+  supports_metal4 : Bool
+  supports_residency_sets : Bool
+}
+
+///|
+fn empty_device_caps() -> DeviceCaps {
+  {
+    supports_bc: false,
+    supports_apple2: false,
+    supports_apple3: false,
+    supports_apple6: false,
+    supports_mac2: false,
+    supports_f32_filtering: false,
+    supports_timestamp_stage: false,
+    supports_timestamp_draw: false,
+    supports_timestamp_dispatch: false,
+    has_unified_memory: false,
+    max_buffer_length: 0L,
+    max_threads_per_threadgroup: 0L,
+    recommended_max_working_set: 0L,
+    supports_metal3: false,
+    supports_metal4: false,
+    supports_residency_sets: false,
+  }
+}
+
+///|
+fn probe_device_caps(device : Int64) -> DeviceCaps {
+  if device == 0L {
+    return empty_device_caps()
+  }
+  let raw = FixedArray::make(16, 0L)
+  if mtl_device_caps(device, raw) == 0 {
+    return empty_device_caps()
+  }
+  {
+    supports_bc: raw[0] != 0L,
+    supports_apple2: raw[1] != 0L,
+    supports_apple3: raw[2] != 0L,
+    supports_apple6: raw[3] != 0L,
+    supports_mac2: raw[4] != 0L,
+    supports_f32_filtering: raw[5] != 0L,
+    supports_timestamp_stage: raw[6] != 0L,
+    supports_timestamp_draw: raw[7] != 0L,
+    supports_timestamp_dispatch: raw[8] != 0L,
+    has_unified_memory: raw[9] != 0L,
+    max_buffer_length: raw[10],
+    max_threads_per_threadgroup: raw[11],
+    recommended_max_working_set: raw[12],
+    supports_metal3: raw[13] != 0L,
+    supports_metal4: raw[14] != 0L,
+    supports_residency_sets: raw[15] != 0L,
+  }
+}
+
+///|
 /// The Metal backend. The device and command queue stay in the bridge; this
 /// record holds only the metadata the WebGPU layer needs.
 pub struct Backend {
   mut device : Int64
   mut queue : Int64
   reason : String
+  caps : DeviceCaps
   buffers : Map[UInt64, BufferRecord]
   textures : Map[UInt64, TextureRecord]
   views : Map[UInt64, ViewRecord]
@@ -78,6 +169,8 @@ pub struct Backend {
   compute_pipelines : Map[UInt64, ComputePipelineRecord]
   render_pipelines : Map[UInt64, RenderPipelineRecord]
   samplers : Map[UInt64, SamplerRecord]
+  query_sets : Map[UInt64, QuerySetRecord]
+  external_textures : Map[UInt64, ExternalTextureRecord]
   pending_surface_textures : Map[UInt64, Int64]
   mut next_id : UInt64
 }
@@ -97,6 +190,7 @@ pub fn open() -> Backend {
       } else {
         detail
       },
+      caps: empty_device_caps(),
       buffers: Map([]),
       textures: Map([]),
       views: Map([]),
@@ -107,6 +201,8 @@ pub fn open() -> Backend {
       compute_pipelines: Map([]),
       render_pipelines: Map([]),
       samplers: Map([]),
+      query_sets: Map([]),
+      external_textures: Map([]),
       pending_surface_textures: Map([]),
       next_id: 1UL,
     }
@@ -123,6 +219,7 @@ pub fn open() -> Backend {
       } else {
         detail
       },
+      caps: empty_device_caps(),
       buffers: Map([]),
       textures: Map([]),
       views: Map([]),
@@ -133,14 +230,18 @@ pub fn open() -> Backend {
       compute_pipelines: Map([]),
       render_pipelines: Map([]),
       samplers: Map([]),
+      query_sets: Map([]),
+      external_textures: Map([]),
       pending_surface_textures: Map([]),
       next_id: 1UL,
     }
   }
+  let caps = probe_device_caps(device)
   {
     device,
     queue,
     reason: "",
+    caps,
     buffers: Map([]),
     textures: Map([]),
     views: Map([]),
@@ -151,6 +252,8 @@ pub fn open() -> Backend {
     compute_pipelines: Map([]),
     render_pipelines: Map([]),
     samplers: Map([]),
+    query_sets: Map([]),
+    external_textures: Map([]),
     pending_surface_textures: Map([]),
     next_id: 1UL,
   }
@@ -234,6 +337,18 @@ pub fn Backend::close(self : Backend) -> Unit {
   for _, sampler in self.samplers {
     if sampler.handle != 0L {
       mtl_sampler_destroy(sampler.handle)
+    }
+  }
+  for _, qs in self.query_sets {
+    if !qs.destroyed && qs.handle != 0L {
+      mtl_query_set_destroy(qs.handle)
+      qs.destroyed = true
+    }
+  }
+  for _, ext in self.external_textures {
+    if !ext.destroyed && ext.handle != 0L {
+      mtl_texture_destroy(ext.handle)
+      ext.destroyed = true
     }
   }
   for _, shader in self.shaders {
@@ -343,6 +458,23 @@ fn Backend::sampler(
 }
 
 ///|
+fn Backend::query_set(
+  self : Backend,
+  id : @types.QuerySetId,
+) -> QuerySetRecord raise @hal.HalError {
+  match self.query_sets.get(id.raw()) {
+    Some(record) if !record.destroyed => record
+    _ => raise @hal.HalError::missing("metal query set \{id.raw()}")
+  }
+}
+
+///|
+/// The hardware capabilities probed from this Metal device.
+pub fn Backend::capabilities(self : Backend) -> DeviceCaps {
+  self.caps
+}
+
+///|
 fn Backend::require_available(self : Backend) -> Unit raise @hal.HalError {
   if !self.available() {
     raise @hal.HalError::unsupported(self.reason())
@@ -355,13 +487,72 @@ pub impl @hal.Hal for Backend with fn name(_self) {
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn limits(_self) {
-  @types.Limits::webgpu()
+pub impl @hal.Hal for Backend with fn limits(self) {
+  let base = @types.Limits::webgpu()
+  if !self.available() {
+    return base
+  }
+  let max_threads = if self.caps.max_threads_per_threadgroup >= 1024L {
+    1024
+  } else if self.caps.max_threads_per_threadgroup >= 512L {
+    512
+  } else {
+    base.max_compute_invocations_per_workgroup
+  }
+  {
+    ..base,
+    max_compute_invocations_per_workgroup: max_threads,
+    max_compute_workgroup_size_x: max_threads,
+    max_compute_workgroup_size_y: max_threads,
+  }
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn features(_self) {
-  @types.Features::none()
+pub impl @hal.Hal for Backend with fn features(self) {
+  if !self.available() {
+    return @types.Features::none()
+  }
+  let mut feats = @types.Features::of(@types.FeatureName::CoreFeaturesAndLimits) |
+    @types.Features::of(@types.FeatureName::DepthClipControl) |
+    @types.Features::of(@types.FeatureName::Depth32floatStencil8) |
+    @types.Features::of(@types.FeatureName::Rg11b10ufloatRenderable) |
+    @types.Features::of(@types.FeatureName::Bgra8unormStorage) |
+    @types.Features::of(@types.FeatureName::Float32Blendable) |
+    @types.Features::of(@types.FeatureName::ClipDistances) |
+    @types.Features::of(@types.FeatureName::PrimitiveIndex) |
+    @types.Features::of(@types.FeatureName::TextureComponentSwizzle)
+  if self.caps.supports_bc {
+    feats = feats |
+      @types.Features::of(@types.FeatureName::TextureCompressionBc)
+    if self.caps.supports_apple2 || self.caps.supports_mac2 {
+      feats = feats |
+        @types.Features::of(@types.FeatureName::TextureCompressionBcSliced3d)
+    }
+  }
+  if self.caps.supports_apple2 {
+    feats = feats |
+      @types.Features::of(@types.FeatureName::TextureCompressionEtc2) |
+      @types.Features::of(@types.FeatureName::TextureCompressionAstc)
+  }
+  if self.caps.supports_apple3 {
+    feats = feats |
+      @types.Features::of(@types.FeatureName::TextureCompressionAstcSliced3d)
+  }
+  if self.caps.supports_apple3 || self.caps.supports_mac2 {
+    feats = feats |
+      @types.Features::of(@types.FeatureName::ShaderF16) |
+      @types.Features::of(@types.FeatureName::IndirectFirstInstance)
+  }
+  if self.caps.supports_f32_filtering {
+    feats = feats | @types.Features::of(@types.FeatureName::Float32Filterable)
+  }
+  if self.caps.supports_apple6 || self.caps.supports_mac2 {
+    feats = feats | @types.Features::of(@types.FeatureName::Subgroups)
+  }
+  if self.caps.supports_timestamp_stage {
+    feats = feats | @types.Features::of(@types.FeatureName::TimestampQuery)
+  }
+  feats
 }
 
 ///|
@@ -554,7 +745,8 @@ pub impl @hal.Hal for Backend with fn create_texture_view(
         | @types.TextureViewDimension::CubeArray => total_slices - base_slice
       }
   }
-  let handle = mtl_texture_view_create(
+  let (sw_r, sw_g, sw_b, sw_a) = mtl_swizzle_channels(descriptor.swizzle)
+  let handle = mtl_texture_view_create_swizzle(
     record.handle,
     format,
     mtl_view_type(dimension, sample_count=record.descriptor.sample_count),
@@ -562,6 +754,10 @@ pub impl @hal.Hal for Backend with fn create_texture_view(
     mip_count.reinterpret_as_uint().to_uint64(),
     base_slice.reinterpret_as_uint().to_uint64(),
     slice_count.reinterpret_as_uint().to_uint64(),
+    sw_r,
+    sw_g,
+    sw_b,
+    sw_a,
   )
   if handle == 0L {
     let detail = last_mtl_error()
@@ -703,9 +899,17 @@ pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> 
             line_num=e.line,
             line_pos=e.column,
           )
-        Ok(shader) =>
-          match
-            @valid.validate(shader, capabilities=@valid.capabilities_default) {
+        Ok(shader) => {
+          let shader_caps : @valid.Capabilities = {
+            f16: self.caps.supports_apple3 || self.caps.supports_mac2,
+            f64: false,
+            int64: false,
+            push_constant: true,
+            clip_distances: true,
+            dual_source_blending: false,
+            subgroups: self.caps.supports_apple6 || self.caps.supports_mac2,
+          }
+          match @valid.validate(shader, capabilities=shader_caps) {
             Err(e) =>
               return self.shader_error(id, e.message + " (" + e.subject + ")")
             Ok(info) => {
@@ -749,6 +953,7 @@ pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> 
               }
             }
           }
+        }
       }
   }
   @types.ShaderModuleId::from_raw(id)
@@ -1125,22 +1330,100 @@ pub impl @hal.Hal for Backend with fn create_compute_pipeline(self, descriptor) 
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_query_set(self, _descriptor) -> @types.QuerySetId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_query_set(self, descriptor) -> @types.QuerySetId raise @hal.HalError {
   self.require_available()
-  raise @hal.HalError::unsupported("metal: query sets are not implemented yet")
-}
-
-///|
-pub impl @hal.Hal for Backend with fn create_external_texture(self, _descriptor) -> @types.ExternalTextureId raise @hal.HalError {
-  self.require_available()
-  raise @hal.HalError::unsupported(
-    "metal: external textures are not implemented yet",
+  let kind = match descriptor.kind {
+    @types.QueryType::Occlusion => 0
+    @types.QueryType::Timestamp => {
+      if !self.caps.supports_timestamp_stage {
+        raise @hal.HalError::unsupported(
+          "metal: timestamp queries are not supported by this device",
+        )
+      }
+      1
+    }
+  }
+  let handle = mtl_query_set_create(
+    self.device,
+    kind,
+    descriptor.count.reinterpret_as_uint().to_uint64(),
   )
+  if handle == 0L {
+    let detail = last_mtl_error()
+    raise @hal.HalError::failed(
+      if detail.is_empty() {
+        "metal: failed to create query set"
+      } else {
+        detail
+      },
+    )
+  }
+  let id = self.allocate()
+  self.query_sets[id] = { handle, descriptor, destroyed: false, }
+  @types.QuerySetId::from_raw(id)
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn destroy_external_texture(_self, _id) -> Unit {
+pub impl @hal.Hal for Backend with fn create_external_texture(self, descriptor) -> @types.ExternalTextureId raise @hal.HalError {
+  self.require_available()
+  let image = descriptor.image
+  let format = match mtl_pixel_format(image.format) {
+    Some(format) => format
+    None =>
+      raise @hal.HalError::unsupported(
+        "metal: external texture format \{image.format.name()} is not supported",
+      )
+  }
+  let handle = mtl_texture_create(
+    self.device,
+    image.size.width.reinterpret_as_uint().to_uint64(),
+    image.size.height.reinterpret_as_uint().to_uint64(),
+    1UL,
+    1UL,
+    1UL,
+    format,
+    2UL,
+    0x0001UL,
+    0UL,
+  )
+  if handle == 0L {
+    raise @hal.HalError::failed(last_mtl_error())
+  }
+  let row_bytes = image.row_bytes()
+  let image_bytes = row_bytes * image.size.height
+  if mtl_texture_write(
+      handle,
+      0UL,
+      0UL,
+      0UL,
+      0UL,
+      0UL,
+      image.size.width.reinterpret_as_uint().to_uint64(),
+      image.size.height.reinterpret_as_uint().to_uint64(),
+      1UL,
+      image.data,
+      row_bytes.reinterpret_as_uint().to_uint64(),
+      image_bytes.reinterpret_as_uint().to_uint64(),
+    ) ==
+    0 {
+    mtl_texture_destroy(handle)
+    raise @hal.HalError::failed(last_mtl_error())
+  }
+  let id = self.allocate()
+  self.external_textures[id] = { handle, descriptor, destroyed: false, }
+  @types.ExternalTextureId::from_raw(id)
+}
 
+///|
+pub impl @hal.Hal for Backend with fn destroy_external_texture(self, id) -> Unit {
+  match self.external_textures.get(id.raw()) {
+    Some(record) =>
+      if !record.destroyed {
+        mtl_texture_destroy(record.handle)
+        record.destroyed = true
+      }
+    None => ()
+  }
 }
 
 ///|
@@ -1414,12 +1697,23 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
           }
         }
       }
+      @types.Command::ResolveQuerySet(resolve) => {
+        let qs = self.query_set(resolve.query_set)
+        let dst = self.buffer(resolve.destination)
+        if mtl_blit_resolve_query_set(
+            self.queue,
+            qs.handle,
+            resolve.first_query.reinterpret_as_uint().to_uint64(),
+            resolve.query_count.reinterpret_as_uint().to_uint64(),
+            dst.handle,
+            resolve.destination_offset.reinterpret_as_uint().to_uint64(),
+          ) ==
+          0 {
+          raise @hal.HalError::failed(last_mtl_error())
+        }
+      }
       @types.Command::RenderPass(pass) => self.submit_render_pass(pass)
       @types.Command::ComputePass(pass) => self.submit_compute_pass(pass)
-      _ =>
-        raise @hal.HalError::unsupported(
-          "metal: this command is not implemented yet",
-        )
     }
   }
   if mtl_command_end(self.queue) == 0 {
@@ -1787,15 +2081,35 @@ fn Backend::encode_render_command(
       if mtl_render_set_stencil_reference(self.queue, reference) == 0 {
         raise @hal.HalError::failed(last_mtl_error())
       }
-    @types.RenderCommand::BeginOcclusionQuery(_)
-    | @types.RenderCommand::EndOcclusionQuery =>
-      raise @hal.HalError::unsupported(
-        "metal: occlusion queries are not implemented yet",
-      )
-    @types.RenderCommand::WriteTimestamp(_) =>
-      raise @hal.HalError::unsupported(
-        "metal: render timestamp writes are not implemented yet",
-      )
+    @types.RenderCommand::BeginOcclusionQuery(query_index) =>
+      if mtl_render_set_visibility_mode(
+          self.queue,
+          1,
+          (query_index * 8).reinterpret_as_uint().to_uint64(),
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    @types.RenderCommand::EndOcclusionQuery =>
+      if mtl_render_set_visibility_mode(self.queue, 0, 0UL) == 0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    @types.RenderCommand::WriteTimestamp(wt) => {
+      if !self.caps.supports_timestamp_draw {
+        raise @hal.HalError::unsupported(
+          "metal: per-draw render timestamp writes are not supported on this GPU; use pass timestamp_writes",
+        )
+      }
+      let qs = self.query_set(wt.query_set)
+      if mtl_render_write_timestamp(
+          self.queue,
+          qs.handle,
+          wt.query_index.reinterpret_as_uint().to_uint64(),
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
     @types.RenderCommand::ExecuteBundles(bundles) =>
       for bundle in bundles {
         for inner in bundle.commands {
@@ -1813,22 +2127,38 @@ fn Backend::submit_render_pass(
   self : Backend,
   pass : @types.RenderPassCommand,
 ) -> Unit raise @hal.HalError {
-  if pass.timestamp_writes is Some(_) {
-    raise @hal.HalError::unsupported(
-      "metal: render timestamp writes are not implemented yet",
-    )
-  }
-  if pass.occlusion_query_set is Some(_) {
-    raise @hal.HalError::unsupported(
-      "metal: occlusion query sets are not implemented yet",
-    )
-  }
   let pass_handle = mtl_render_pass_create()
   if pass_handle == 0L {
     raise @hal.HalError::failed(last_mtl_error())
   }
   let mut pass_alive = true
   errdefer (if pass_alive { mtl_render_pass_destroy(pass_handle) })
+  match pass.occlusion_query_set {
+    Some(qs_id) => {
+      let qs = self.query_set(qs_id)
+      if mtl_render_pass_set_occlusion(pass_handle, qs.handle) == 0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
+    None => ()
+  }
+  match pass.timestamp_writes {
+    Some(ts) => {
+      let qs = self.query_set(ts.query_set)
+      let begin_idx = ts.beginning_of_pass_write_index.unwrap_or(-1)
+      let end_idx = ts.end_of_pass_write_index.unwrap_or(-1)
+      if mtl_render_pass_set_timestamps(
+          pass_handle,
+          qs.handle,
+          begin_idx,
+          end_idx,
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
+    None => ()
+  }
   let mut width = 0
   let mut height = 0
   for index, attachment in pass.color_attachments {
@@ -2091,13 +2421,25 @@ fn Backend::submit_compute_pass(
   self : Backend,
   pass : @types.ComputePassCommand,
 ) -> Unit raise @hal.HalError {
-  if pass.timestamp_writes is Some(_) {
-    raise @hal.HalError::unsupported(
-      "metal: compute timestamp writes are not implemented yet",
-    )
-  }
-  if mtl_compute_begin(self.queue) == 0 {
-    raise @hal.HalError::failed(last_mtl_error())
+  match pass.timestamp_writes {
+    Some(ts) => {
+      let qs = self.query_set(ts.query_set)
+      let begin_idx = ts.beginning_of_pass_write_index.unwrap_or(-1)
+      let end_idx = ts.end_of_pass_write_index.unwrap_or(-1)
+      if mtl_compute_begin_with_timestamps(
+          self.queue,
+          qs.handle,
+          begin_idx,
+          end_idx,
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
+    None =>
+      if mtl_compute_begin(self.queue) == 0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
   }
   let state : ComputeEncodingState = {
     pipeline: None,
@@ -2180,10 +2522,22 @@ fn Backend::submit_compute_pass(
           raise @hal.HalError::failed(last_mtl_error())
         }
       }
-      @types.ComputeCommand::WriteTimestamp(_) =>
-        raise @hal.HalError::unsupported(
-          "metal: compute timestamp writes are not implemented yet",
-        )
+      @types.ComputeCommand::WriteTimestamp(wt) => {
+        if !self.caps.supports_timestamp_dispatch {
+          raise @hal.HalError::unsupported(
+            "metal: per-dispatch compute timestamp writes are not supported on this GPU; use pass timestamp_writes",
+          )
+        }
+        let qs = self.query_set(wt.query_set)
+        if mtl_compute_write_timestamp(
+            self.queue,
+            qs.handle,
+            wt.query_index.reinterpret_as_uint().to_uint64(),
+          ) ==
+          0 {
+          raise @hal.HalError::failed(last_mtl_error())
+        }
+      }
     }
   }
   if mtl_compute_end(self.queue) == 0 {

@@ -1826,3 +1826,745 @@ test "metal native window surface renders and presents frames on macOS" {
     }
   }
 }
+
+///|
+fn read_u64_le(bytes : Array[Byte], index : Int32) -> UInt64 {
+  let base = index * 8
+  let mut v = 0UL
+  for i in 0..<8 {
+    v = v | (bytes[base + i].to_int().to_uint64() << (i * 8))
+  }
+  v
+}
+
+///|
+fn metal_device_with_features(
+  required : @types.Features,
+) -> (@metal.Backend, Adapter, Device)? raise {
+  let backend = @metal.open()
+  if !backend.available() {
+    if metal_live_required() {
+      fail(
+        "MOONWGPU_METAL_LIVE is set but no Metal device is available: \{backend.reason()}",
+      )
+    }
+    return None
+  }
+  let adapter = Instance::new(backend~).request_adapter()
+  let device = adapter.request_device(
+    descriptor=DeviceDescriptor::new(required_features=required),
+  )
+  Some((backend, adapter, device))
+}
+
+///|
+test "metal compressed texture formats gate on features and round-trip bytes" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, plain_device)) => {
+      let adapter = Instance::new(backend~).request_adapter()
+      let avail = adapter.features()
+      // Negative: without TextureCompressionBc enabled on device, BC1 is refused.
+      let bc_refused = try {
+        plain_device.create_texture(
+          descriptor=@types.TextureDescriptor::new(
+            size=@types.Extent3d::new(width=4, height=4),
+            format=@types.TextureFormat::Bc1RgbaUnorm,
+            usage=@types.TextureUsages::copy_dst() |
+              @types.TextureUsages::copy_src(),
+          ),
+        )
+        |> ignore
+        false
+      } catch {
+        @core.Refused::Validation(kind=@types.MissingFeature, ..) => true
+        _ => false
+      }
+      assert_true(bc_refused)
+      // Negative: unadvertised feature DualSourceBlending is refused at request_device.
+      let dual_refused = try {
+        adapter.request_device(
+          descriptor=DeviceDescriptor::new(
+            required_features=@types.Features::of(
+              @types.FeatureName::DualSourceBlending,
+            ),
+          ),
+        )
+        |> ignore
+        false
+      } catch {
+        @core.Refused::Validation(kind=@types.MissingFeature, ..) => true
+        _ => false
+      }
+      assert_true(dual_refused)
+      // Positive: BC1 when hardware supports BC
+      if avail.contains(@types.FeatureName::TextureCompressionBc) {
+        let dev = adapter.request_device(
+          descriptor=DeviceDescriptor::new(
+            required_features=@types.Features::of(
+              @types.FeatureName::TextureCompressionBc,
+            ),
+          ),
+        )
+        let bc1 = dev.create_texture(
+          descriptor=@types.TextureDescriptor::new(
+            size=@types.Extent3d::new(width=4, height=4),
+            format=@types.TextureFormat::Bc1RgbaUnorm,
+            usage=@types.TextureUsages::copy_dst() |
+              @types.TextureUsages::copy_src() |
+              @types.TextureUsages::texture_binding(),
+          ),
+        )
+        let block8 = b"\x11\x22\x33\x44\x55\x66\x77\x88"
+        dev
+        .queue()
+        .write_texture(
+          destination=@types.TexelCopyTextureInfo::new(texture=bc1.id()),
+          data=block8,
+        )
+        let rb = backend.texture_bytes(bc1.id())
+        assert_eq(rb.length(), 8)
+        assert_eq(rb[0], b'\x11')
+        assert_eq(rb[7], b'\x88')
+      }
+      // Positive: ETC2 & ASTC on Apple Silicon (Apple2+)
+      if avail.contains(@types.FeatureName::TextureCompressionEtc2) &&
+        avail.contains(@types.FeatureName::TextureCompressionAstc) {
+        let dev = adapter.request_device(
+          descriptor=DeviceDescriptor::new(
+            required_features=@types.Features::of(
+                @types.FeatureName::TextureCompressionEtc2,
+              ) |
+              @types.Features::of(@types.FeatureName::TextureCompressionAstc),
+          ),
+        )
+        let etc2 = dev.create_texture(
+          descriptor=@types.TextureDescriptor::new(
+            size=@types.Extent3d::new(width=4, height=4),
+            format=@types.TextureFormat::Etc2Rgb8unorm,
+            usage=@types.TextureUsages::copy_dst() |
+              @types.TextureUsages::copy_src(),
+          ),
+        )
+        dev
+        .queue()
+        .write_texture(
+          destination=@types.TexelCopyTextureInfo::new(texture=etc2.id()),
+          data=b"\xa1\xb2\xc3\xd4\xe5\xf6\x07\x18",
+        )
+        let rb_etc = backend.texture_bytes(etc2.id())
+        assert_eq(rb_etc.length(), 8)
+        assert_eq(rb_etc[0], b'\xa1')
+        let astc = dev.create_texture(
+          descriptor=@types.TextureDescriptor::new(
+            size=@types.Extent3d::new(width=4, height=4),
+            format=@types.TextureFormat::Astc4x4Unorm,
+            usage=@types.TextureUsages::copy_dst() |
+              @types.TextureUsages::copy_src(),
+          ),
+        )
+        dev
+        .queue()
+        .write_texture(
+          destination=@types.TexelCopyTextureInfo::new(texture=astc.id()),
+          data=b"\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10",
+        )
+        let rb_astc = backend.texture_bytes(astc.id())
+        assert_eq(rb_astc.length(), 16)
+        assert_eq(rb_astc[15], b'\x10')
+      }
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal timestamp and occlusion queries resolve GPU results and gate on feature" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, plain_device)) => {
+      let adapter = Instance::new(backend~).request_adapter()
+      // Negative: timestamp query set refused without TimestampQuery feature.
+      let ts_refused = try {
+        plain_device.create_query_set(
+          descriptor=@types.QuerySetDescriptor::new(
+            kind=@types.QueryType::Timestamp,
+            count=2,
+          ),
+        )
+        |> ignore
+        false
+      } catch {
+        @core.Refused::Validation(kind=@types.MissingFeature, ..) => true
+        _ => false
+      }
+      assert_true(ts_refused)
+
+      // Positive: Occlusion query (core WebGPU) — query 0 sees visible triangle, query 1 is scissored out.
+      let occ_qs = plain_device.create_query_set(
+        descriptor=@types.QuerySetDescriptor::new(
+          kind=@types.QueryType::Occlusion,
+          count=2,
+        ),
+      )
+      let occ_dst = plain_device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=16,
+          usage=@types.BufferUsages::query_resolve() |
+            @types.BufferUsages::copy_src(),
+        ),
+      )
+      let wgsl =
+        #|@vertex
+        #|fn vs_main(@builtin(vertex_index) idx: u32) -> @builtin(position) vec4<f32> {
+        #|  var x = -1.0;
+        #|  var y = -1.0;
+        #|  if (idx == 1u) { x = 3.0; }
+        #|  if (idx == 2u) { y = 3.0; }
+        #|  return vec4<f32>(x, y, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs_main() -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(1.0, 1.0, 1.0, 1.0);
+        #|}
+      let shader = plain_device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_false(shader.get_compilation_info().has_errors())
+      let layout = plain_device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[]),
+      )
+      let pipeline = plain_device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=@types.VertexState::new(
+            shader=shader.id(),
+            entry_point="vs_main",
+          ),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      let target = plain_device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=8, height=8),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment(),
+        ),
+      )
+      let enc = plain_device.create_command_encoder(label="occlusion")
+      let pass = enc.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(
+          color_attachments=[
+            @types.ColorAttachment::new(
+              view=target.create_view().id(),
+              load_op=@types.LoadOp::Clear,
+              clear_value=@types.Color::black(),
+            ),
+          ],
+          occlusion_query_set=occ_qs.id(),
+        ),
+      )
+      pass.set_pipeline(pipeline~)
+      pass.begin_occlusion_query(query_index=0)
+      pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+      pass.end_occlusion_query()
+      pass.set_scissor_rect(x=0, y=0, width=0, height=0)
+      pass.begin_occlusion_query(query_index=1)
+      pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+      pass.end_occlusion_query()
+      pass.end()
+      enc.resolve_query_set(
+        query_set=occ_qs,
+        first_query=0,
+        query_count=2,
+        destination=occ_dst,
+        destination_offset=0,
+      )
+      plain_device.queue().submit(command_buffers=[enc.finish()])
+      let occ_bytes = backend.buffer_bytes(occ_dst.id())
+      assert_true(read_u64_le(occ_bytes, 0) > 0UL)
+      assert_eq(read_u64_le(occ_bytes, 1), 0UL)
+
+      // Positive: Timestamp queries on compute pass when supported by hardware.
+      if adapter.features().contains(@types.FeatureName::TimestampQuery) {
+        let ts_dev = adapter.request_device(
+          descriptor=DeviceDescriptor::new(
+            required_features=@types.Features::of(
+              @types.FeatureName::TimestampQuery,
+            ),
+          ),
+        )
+        let ts_qs = ts_dev.create_query_set(
+          descriptor=@types.QuerySetDescriptor::new(
+            kind=@types.QueryType::Timestamp,
+            count=2,
+          ),
+        )
+        let ts_dst = ts_dev.create_buffer(
+          descriptor=@types.BufferDescriptor::new(
+            size=16,
+            usage=@types.BufferUsages::query_resolve() |
+              @types.BufferUsages::copy_src(),
+          ),
+        )
+        let comp_wgsl =
+          #|@group(0) @binding(0) var<storage, read_write> outp: array<u32>;
+          #|@compute @workgroup_size(4)
+          #|fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+          #|  outp[id.x] = id.x + 1u;
+          #|}
+        let cshader = ts_dev.create_shader_module(
+          descriptor=@types.ShaderModuleDescriptor::wgsl(source=comp_wgsl),
+        )
+        assert_false(cshader.get_compilation_info().has_errors())
+        let cbuf = ts_dev.create_buffer(
+          descriptor=@types.BufferDescriptor::new(
+            size=16,
+            usage=@types.BufferUsages::storage(),
+          ),
+        )
+        let bgl = ts_dev.create_bind_group_layout(
+          descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
+            @types.BindGroupLayoutEntry::new(
+              binding=0,
+              visibility=@types.ShaderStages::compute(),
+              kind=@types.BindingLayout::Buffer(
+                @types.BufferBindingLayout::new(
+                  kind=@types.BufferBindingType::Storage,
+                ),
+              ),
+            ),
+          ]),
+        )
+        let pl = ts_dev.create_pipeline_layout(
+          descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[
+            bgl.id(),
+          ]),
+        )
+        let cpipe = ts_dev.create_compute_pipeline(
+          descriptor=@types.ComputePipelineDescriptor::new(
+            shader=cshader.id(),
+            entry_point="main",
+            layout=pl.id(),
+          ),
+        )
+        let bg = ts_dev.create_bind_group(
+          descriptor=@types.BindGroupDescriptor::new(layout=bgl.id(), entries=[
+            @types.BindGroupEntry::new(
+              binding=0,
+              resource=@types.BindingResource::Buffer(
+                @types.BufferBinding::new(buffer=cbuf.id(), size=16),
+              ),
+            ),
+          ]),
+        )
+        let cenc = ts_dev.create_command_encoder(label="timestamps")
+        let cpass = cenc.begin_compute_pass(
+          descriptor=@types.ComputePassDescriptor::new(
+            timestamp_writes=@types.PassTimestampWrites::new(
+              query_set=ts_qs.id(),
+              beginning_of_pass_write_index=0,
+              end_of_pass_write_index=1,
+            ),
+          ),
+        )
+        cpass.set_pipeline(pipeline=cpipe)
+        cpass.set_bind_group(index=0, bind_group=bg)
+        cpass.dispatch_workgroups(arguments=@types.DispatchArguments::new(x=1))
+        cpass.end()
+        cenc.resolve_query_set(
+          query_set=ts_qs,
+          first_query=0,
+          query_count=2,
+          destination=ts_dst,
+          destination_offset=0,
+        )
+        ts_dev.queue().submit(command_buffers=[cenc.finish()])
+        let ts_bytes = backend.buffer_bytes(ts_dst.id())
+        let t0 = read_u64_le(ts_bytes, 0)
+        let t1 = read_u64_le(ts_bytes, 1)
+        assert_true(t0 > 0UL)
+        assert_true(t1 >= t0)
+      }
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal optional features: swizzle, rg11b10ufloat, bgra8 storage, depth-clip-control, f16 and subgroups" {
+  let needed = @types.Features::of(@types.FeatureName::DepthClipControl) |
+    @types.Features::of(@types.FeatureName::Depth32floatStencil8) |
+    @types.Features::of(@types.FeatureName::Rg11b10ufloatRenderable) |
+    @types.Features::of(@types.FeatureName::Bgra8unormStorage) |
+    @types.Features::of(@types.FeatureName::TextureComponentSwizzle) |
+    @types.Features::of(@types.FeatureName::ShaderF16) |
+    @types.Features::of(@types.FeatureName::Subgroups) |
+    @types.Features::of(@types.FeatureName::IndirectFirstInstance)
+  match metal_device_with_features(needed) {
+    None => return
+    Some((backend, adapter, device)) => {
+      // Negative checks on a plain device without features
+      let plain = adapter.request_device()
+      let swizzle_refused = try {
+        let t = plain.create_texture(
+          descriptor=@types.TextureDescriptor::new(
+            size=@types.Extent3d::new(width=2, height=2),
+            format=@types.TextureFormat::Rgba8unorm,
+            usage=@types.TextureUsages::texture_binding(),
+          ),
+        )
+        t.create_view(
+          descriptor=@types.TextureViewDescriptor::new(swizzle="bgra"),
+        )
+        |> ignore
+        false
+      } catch {
+        @core.Refused::Validation(kind=@types.MissingFeature, ..) => true
+        _ => false
+      }
+      assert_true(swizzle_refused)
+      let rg11_refused = try {
+        plain.create_texture(
+          descriptor=@types.TextureDescriptor::new(
+            size=@types.Extent3d::new(width=2, height=2),
+            format=@types.TextureFormat::Rg11b10ufloat,
+            usage=@types.TextureUsages::render_attachment(),
+          ),
+        )
+        |> ignore
+        false
+      } catch {
+        @core.Refused::Validation(kind=@types.MissingFeature, ..) => true
+        _ => false
+      }
+      assert_true(rg11_refused)
+      let bgra_storage_refused = try {
+        plain.create_texture(
+          descriptor=@types.TextureDescriptor::new(
+            size=@types.Extent3d::new(width=2, height=2),
+            format=@types.TextureFormat::Bgra8unorm,
+            usage=@types.TextureUsages::storage_binding(),
+          ),
+        )
+        |> ignore
+        false
+      } catch {
+        @core.Refused::Validation(kind=@types.InvalidTextureUsage, ..) => true
+        _ => false
+      }
+      assert_true(bgra_storage_refused)
+
+      // 1. Positive: Rg11b10ufloat render attachment clear + readback
+      let rg11 = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=2, height=2),
+          format=@types.TextureFormat::Rg11b10ufloat,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let enc0 = device.create_command_encoder(label="rg11")
+      let p0 = enc0.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=rg11.create_view().id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::new(r=1.0, g=1.0, b=1.0, a=1.0),
+          ),
+        ]),
+      )
+      p0.end()
+      device.queue().submit(command_buffers=[enc0.finish()])
+      let rg11_bytes = backend.texture_bytes(rg11.id())
+      assert_eq(rg11_bytes.length(), 16)
+      assert_true(read_u32_le(rg11_bytes, 0) != 0)
+
+      // 2. Positive: Bgra8unorm storage write + f16 + subgroupAdd in compute
+      let bgra_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=1),
+          format=@types.TextureFormat::Bgra8unorm,
+          usage=@types.TextureUsages::storage_binding() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let out_buf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=16,
+          usage=@types.BufferUsages::storage() | @types.BufferUsages::copy_src(),
+        ),
+      )
+      let f16_wgsl =
+        #|enable f16;
+        #|enable subgroups;
+        #|@group(0) @binding(0) var<storage, read_write> outp: array<u32>;
+        #|@group(0) @binding(1) var img: texture_storage_2d<bgra8unorm, write>;
+        #|@compute @workgroup_size(4)
+        #|fn main(@builtin(local_invocation_index) idx: u32) {
+        #|  let h: f16 = f16(idx + 1u) * 2.0h;
+        #|  let sum: u32 = subgroupAdd(u32(h));
+        #|  outp[idx] = sum;
+        #|  textureStore(img, vec2<i32>(i32(idx), 0), vec4<f32>(1.0, 0.5, 0.25, 1.0));
+        #|}
+      let f16_shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=f16_wgsl),
+      )
+      let info = f16_shader.get_compilation_info()
+      if info.has_errors() {
+        fail("f16/subgroups/bgra8 shader failed: \{info.messages[0].message}")
+      }
+      let bgl = device.create_bind_group_layout(
+        descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
+          @types.BindGroupLayoutEntry::new(
+            binding=0,
+            visibility=@types.ShaderStages::compute(),
+            kind=@types.BindingLayout::Buffer(
+              @types.BufferBindingLayout::new(
+                kind=@types.BufferBindingType::Storage,
+              ),
+            ),
+          ),
+          @types.BindGroupLayoutEntry::new(
+            binding=1,
+            visibility=@types.ShaderStages::compute(),
+            kind=@types.BindingLayout::StorageTexture(
+              @types.StorageTextureBindingLayout::new(
+                format=@types.TextureFormat::Bgra8unorm,
+                access=@types.StorageTextureAccess::WriteOnly,
+              ),
+            ),
+          ),
+        ]),
+      )
+      let pl = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[
+          bgl.id(),
+        ]),
+      )
+      let cpipe = device.create_compute_pipeline(
+        descriptor=@types.ComputePipelineDescriptor::new(
+          shader=f16_shader.id(),
+          entry_point="main",
+          layout=pl.id(),
+        ),
+      )
+      let bg = device.create_bind_group(
+        descriptor=@types.BindGroupDescriptor::new(layout=bgl.id(), entries=[
+          @types.BindGroupEntry::new(
+            binding=0,
+            resource=@types.BindingResource::Buffer(
+              @types.BufferBinding::new(buffer=out_buf.id(), size=16),
+            ),
+          ),
+          @types.BindGroupEntry::new(
+            binding=1,
+            resource=@types.BindingResource::TextureView(
+              bgra_tex.create_view().id(),
+            ),
+          ),
+        ]),
+      )
+      let enc1 = device.create_command_encoder(label="f16+subgroups+bgra")
+      let cpass = enc1.begin_compute_pass()
+      cpass.set_pipeline(pipeline=cpipe)
+      cpass.set_bind_group(index=0, bind_group=bg)
+      cpass.dispatch_workgroups(arguments=@types.DispatchArguments::new(x=1))
+      cpass.end()
+      device.queue().submit(command_buffers=[enc1.finish()])
+      let sums = backend.buffer_bytes(out_buf.id())
+      // subgroupAdd of [2, 4, 6, 8] = 20
+      assert_eq(read_u32_le(sums, 0), 20)
+      let bgra_px = backend.texture_bytes(bgra_tex.id())
+      // BGRA order for (R=1.0, G=0.5, B=0.25, A=1.0) -> B=64, G=128, R=255, A=255
+      let px0 = texel_at(bgra_px, 0)
+      assert_true(px0[0].to_int() >= 63 && px0[0].to_int() <= 64)
+      assert_true(px0[1].to_int() >= 127 && px0[1].to_int() <= 128)
+      assert_eq(px0[2].to_int(), 255)
+      assert_eq(px0[3].to_int(), 255)
+
+      // 3. Positive: Texture component swizzle ("bgra") swaps R and B channels when sampled
+      let src_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=2, height=2),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::texture_binding() |
+            @types.TextureUsages::copy_dst(),
+        ),
+      )
+      device
+      .queue()
+      .write_texture(
+        destination=@types.TexelCopyTextureInfo::new(texture=src_tex.id()),
+        data=Bytes::from_array([
+          b'\xc8', b'\x64', b'\x32', b'\xff', b'\xc8', b'\x64', b'\x32', b'\xff',
+          b'\xc8', b'\x64', b'\x32', b'\xff', b'\xc8', b'\x64', b'\x32', b'\xff',
+        ]),
+      )
+      let swizzled_view = src_tex.create_view(
+        descriptor=@types.TextureViewDescriptor::new(swizzle="bgra"),
+      )
+      let smp = device.create_sampler()
+      let sw_wgsl =
+        #|@group(0) @binding(0) var tex: texture_2d<f32>;
+        #|@group(0) @binding(1) var smp: sampler;
+        #|@vertex
+        #|fn vs_main(@builtin(vertex_index) idx: u32) -> @builtin(position) vec4<f32> {
+        #|  var x = -1.0;
+        #|  var y = -1.0;
+        #|  if (idx == 1u) { x = 3.0; }
+        #|  if (idx == 2u) { y = 3.0; }
+        #|  return vec4<f32>(x, y, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs_main() -> @location(0) vec4<f32> {
+        #|  return textureSample(tex, smp, vec2<f32>(0.5, 0.5));
+        #|}
+      let sw_shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=sw_wgsl),
+      )
+      assert_false(sw_shader.get_compilation_info().has_errors())
+      let sw_bgl = device.create_bind_group_layout(
+        descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
+          @types.BindGroupLayoutEntry::new(
+            binding=0,
+            visibility=@types.ShaderStages::fragment(),
+            kind=@types.BindingLayout::Texture(
+              @types.TextureBindingLayout::new(),
+            ),
+          ),
+          @types.BindGroupLayoutEntry::new(
+            binding=1,
+            visibility=@types.ShaderStages::fragment(),
+            kind=@types.BindingLayout::Sampler(
+              @types.SamplerBindingLayout::new(
+                kind=@types.SamplerBindingType::NonFiltering,
+              ),
+            ),
+          ),
+        ]),
+      )
+      let sw_bg = device.create_bind_group(
+        descriptor=@types.BindGroupDescriptor::new(layout=sw_bgl.id(), entries=[
+          @types.BindGroupEntry::new(
+            binding=0,
+            resource=@types.BindingResource::TextureView(swizzled_view.id()),
+          ),
+          @types.BindGroupEntry::new(
+            binding=1,
+            resource=@types.BindingResource::Sampler(smp.id()),
+          ),
+        ]),
+      )
+      let sw_pl = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[
+          sw_bgl.id(),
+        ]),
+      )
+      let sw_pipe = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=sw_pl.id(),
+          primitive=@types.PrimitiveState::new(unclipped_depth=true),
+          vertex=@types.VertexState::new(
+            shader=sw_shader.id(),
+            entry_point="vs_main",
+          ),
+          fragment=@types.FragmentState::new(
+            shader=sw_shader.id(),
+            entry_point="fs_main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      let dst_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=2, height=2),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let enc2 = device.create_command_encoder(label="swizzle")
+      let p2 = enc2.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=dst_tex.create_view().id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+          ),
+        ]),
+      )
+      p2.set_pipeline(pipeline=sw_pipe)
+      p2.set_bind_group(index=0, bind_group=sw_bg)
+      p2.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+      p2.end()
+      device.queue().submit(command_buffers=[enc2.finish()])
+      let sw_px = backend.texture_bytes(dst_tex.id())
+      // Swizzled "bgra" turns (200, 100, 50, 255) into (50, 100, 200, 255)
+      assert_eq(texel_at(sw_px, 0), texel(50, 100, 200, 255))
+
+      // 4. Positive: ExternalTexture import/expire and copy_external_image_to_texture (flip_y + premultiply + DisplayP3)
+      let ext_img = @types.ExternalImage::new(
+        size=@types.Extent3d::new(width=2, height=2),
+        format=@types.TextureFormat::Rgba8unorm,
+        data=Bytes::from_array([
+          // Row 0: (200, 100, 0, 128), (0, 200, 100, 255)
+          b'\xc8', b'\x64', b'\x00', b'\x80', b'\x00', b'\xc8', b'\x64', b'\xff',
+          // Row 1: (100, 50, 200, 255), (255, 255, 255, 0)
+           b'\x64', b'\x32', b'\xc8', b'\xff', b'\xff', b'\xff', b'\xff', b'\x00',
+        ]),
+      )
+      let ext = device.import_external_texture(
+        descriptor=@types.ExternalTextureDescriptor::new(
+          image=ext_img,
+          color_space=@types.PredefinedColorSpace::DisplayP3,
+        ),
+      )
+      assert_false(ext.expired)
+      ext.expire()
+      assert_true(ext.expired)
+      let ext_dst = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=2, height=2),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::copy_dst() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      device
+      .queue()
+      .copy_external_image_to_texture(
+        source=@types.CopyExternalImageSourceInfo::new(
+          image=ext_img,
+          flip_y=true,
+        ),
+        destination=@types.CopyExternalImageDestInfo::new(
+          texture=ext_dst.id(),
+          premultiplied_alpha=true,
+          color_space=@types.PredefinedColorSpace::DisplayP3,
+        ),
+        copy_size=@types.Extent3d::new(width=2, height=2),
+      )
+      let ext_rb = backend.texture_bytes(ext_dst.id())
+      // Flipped row 0 came from source row 1: (100, 50, 200, 255) and premultiplied (0, 0, 0, 0)
+      assert_eq(texel_at(ext_rb, 0), texel(100, 50, 200, 255))
+      assert_eq(texel_at(ext_rb, 1), texel(0, 0, 0, 0))
+      // Flipped row 1 came from source row 0: premultiplied (200*128/255=100, 100*128/255=50, 0, 128)
+      assert_eq(texel_at(ext_rb, 2), texel(100, 50, 0, 128))
+      assert_eq(texel_at(ext_rb, 3), texel(0, 200, 100, 255))
+      backend.close()
+    }
+  }
+}

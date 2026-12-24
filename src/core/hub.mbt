@@ -594,7 +594,11 @@ pub fn Hub::create_bind_group_layout(
   descriptor : @types.BindGroupLayoutDescriptor,
 ) -> @types.BindGroupLayoutId raise Refused {
   self.ensure_alive()
-  validate_bind_group_layout_descriptor(descriptor, self.limits)
+  validate_bind_group_layout_descriptor(
+    descriptor,
+    self.limits,
+    features=self.features,
+  )
   let id = self.backend.create_bind_group_layout(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
   }
@@ -649,6 +653,7 @@ pub fn Hub::create_bind_group(
     self.textures,
     self.samplers,
     self.limits,
+    features=self.features,
   )
   let id = self.backend.create_bind_group(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
@@ -663,7 +668,11 @@ pub fn Hub::create_render_pipeline(
   descriptor : @types.RenderPipelineDescriptor,
 ) -> @types.RenderPipelineId raise Refused {
   self.ensure_alive()
-  validate_render_pipeline_descriptor(descriptor, self.limits)
+  validate_render_pipeline_descriptor(
+    descriptor,
+    self.limits,
+    features=self.features,
+  )
   self.require_shader(descriptor.vertex.shader)
   match descriptor.fragment {
     Some(fragment) => self.require_shader(fragment.shader)

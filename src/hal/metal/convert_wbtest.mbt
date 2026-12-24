@@ -3,8 +3,9 @@
 
 ///|
 test "metal pixel format table classifies every WebGPU texture format" {
+  let all = @types.TextureFormat::all()
   let mut mapped = 0
-  for format in @types.TextureFormat::all() {
+  for format in all {
     match mtl_pixel_format(format) {
       Some(value) => {
         assert_true(value > 0UL)
@@ -13,15 +14,21 @@ test "metal pixel format table classifies every WebGPU texture format" {
       None => ()
     }
   }
-  // All 49 uncompressed and depth-stencil formats are mapped.
-  assert_true(mapped >= 49)
+  // Every WebGPU texture format (uncompressed, depth-stencil, BC, ETC2, ASTC) is mapped.
+  assert_eq(mapped, all.length())
   assert_eq(mtl_pixel_format(@types.TextureFormat::Rgba8unorm), Some(70UL))
   assert_eq(mtl_pixel_format(@types.TextureFormat::Bgra8unorm), Some(80UL))
+  assert_eq(mtl_pixel_format(@types.TextureFormat::Bc1RgbaUnorm), Some(130UL))
+  assert_eq(mtl_pixel_format(@types.TextureFormat::Bc7RgbaUnorm), Some(152UL))
+  assert_eq(mtl_pixel_format(@types.TextureFormat::Etc2Rgb8unorm), Some(180UL))
+  assert_eq(mtl_pixel_format(@types.TextureFormat::Astc4x4Unorm), Some(204UL))
   assert_eq(mtl_pixel_format(@types.TextureFormat::Depth32float), Some(252UL))
   assert_eq(
     mtl_pixel_format(@types.TextureFormat::Depth32floatStencil8),
     Some(260UL),
   )
+  assert_eq(mtl_swizzle_channels(Some("bgra")), (4, 3, 2, 5))
+  assert_eq(mtl_swizzle_channels(Some("01rg")), (0, 1, 2, 3))
 }
 
 ///|

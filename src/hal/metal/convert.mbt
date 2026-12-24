@@ -55,7 +55,88 @@ fn mtl_pixel_format(format : @types.TextureFormat) -> UInt64? {
     @types.TextureFormat::Stencil8 => Some(253UL)
     @types.TextureFormat::Depth24plusStencil8 => Some(260UL)
     @types.TextureFormat::Depth32floatStencil8 => Some(260UL)
-    _ => None
+    // BC compressed formats (MTLPixelFormatBC1..BC7)
+    @types.TextureFormat::Bc1RgbaUnorm => Some(130UL)
+    @types.TextureFormat::Bc1RgbaUnormSrgb => Some(131UL)
+    @types.TextureFormat::Bc2RgbaUnorm => Some(132UL)
+    @types.TextureFormat::Bc2RgbaUnormSrgb => Some(133UL)
+    @types.TextureFormat::Bc3RgbaUnorm => Some(134UL)
+    @types.TextureFormat::Bc3RgbaUnormSrgb => Some(135UL)
+    @types.TextureFormat::Bc4RUnorm => Some(140UL)
+    @types.TextureFormat::Bc4RSnorm => Some(141UL)
+    @types.TextureFormat::Bc5RgUnorm => Some(142UL)
+    @types.TextureFormat::Bc5RgSnorm => Some(143UL)
+    @types.TextureFormat::Bc6hRgbFloat => Some(150UL)
+    @types.TextureFormat::Bc6hRgbUfloat => Some(151UL)
+    @types.TextureFormat::Bc7RgbaUnorm => Some(152UL)
+    @types.TextureFormat::Bc7RgbaUnormSrgb => Some(153UL)
+    // EAC / ETC2 compressed formats (MTLPixelFormatEAC/ETC2)
+    @types.TextureFormat::EacR11unorm => Some(170UL)
+    @types.TextureFormat::EacR11snorm => Some(172UL)
+    @types.TextureFormat::EacRg11unorm => Some(174UL)
+    @types.TextureFormat::EacRg11snorm => Some(176UL)
+    @types.TextureFormat::Etc2Rgba8unorm => Some(178UL)
+    @types.TextureFormat::Etc2Rgba8unormSrgb => Some(179UL)
+    @types.TextureFormat::Etc2Rgb8unorm => Some(180UL)
+    @types.TextureFormat::Etc2Rgb8unormSrgb => Some(181UL)
+    @types.TextureFormat::Etc2Rgb8a1unorm => Some(182UL)
+    @types.TextureFormat::Etc2Rgb8a1unormSrgb => Some(183UL)
+    // ASTC LDR & sRGB compressed formats
+    @types.TextureFormat::Astc4x4UnormSrgb => Some(186UL)
+    @types.TextureFormat::Astc5x4UnormSrgb => Some(187UL)
+    @types.TextureFormat::Astc5x5UnormSrgb => Some(188UL)
+    @types.TextureFormat::Astc6x5UnormSrgb => Some(189UL)
+    @types.TextureFormat::Astc6x6UnormSrgb => Some(190UL)
+    @types.TextureFormat::Astc8x5UnormSrgb => Some(192UL)
+    @types.TextureFormat::Astc8x6UnormSrgb => Some(193UL)
+    @types.TextureFormat::Astc8x8UnormSrgb => Some(194UL)
+    @types.TextureFormat::Astc10x5UnormSrgb => Some(195UL)
+    @types.TextureFormat::Astc10x6UnormSrgb => Some(196UL)
+    @types.TextureFormat::Astc10x8UnormSrgb => Some(197UL)
+    @types.TextureFormat::Astc10x10UnormSrgb => Some(198UL)
+    @types.TextureFormat::Astc12x10UnormSrgb => Some(199UL)
+    @types.TextureFormat::Astc12x12UnormSrgb => Some(200UL)
+    @types.TextureFormat::Astc4x4Unorm => Some(204UL)
+    @types.TextureFormat::Astc5x4Unorm => Some(205UL)
+    @types.TextureFormat::Astc5x5Unorm => Some(206UL)
+    @types.TextureFormat::Astc6x5Unorm => Some(207UL)
+    @types.TextureFormat::Astc6x6Unorm => Some(208UL)
+    @types.TextureFormat::Astc8x5Unorm => Some(210UL)
+    @types.TextureFormat::Astc8x6Unorm => Some(211UL)
+    @types.TextureFormat::Astc8x8Unorm => Some(212UL)
+    @types.TextureFormat::Astc10x5Unorm => Some(213UL)
+    @types.TextureFormat::Astc10x6Unorm => Some(214UL)
+    @types.TextureFormat::Astc10x8Unorm => Some(215UL)
+    @types.TextureFormat::Astc10x10Unorm => Some(216UL)
+    @types.TextureFormat::Astc12x10Unorm => Some(217UL)
+    @types.TextureFormat::Astc12x12Unorm => Some(218UL)
+  }
+}
+
+///|
+fn mtl_swizzle_channel(ch : UInt16) -> Int32 {
+  match ch {
+    '0' => 0
+    '1' => 1
+    'r' => 2
+    'g' => 3
+    'b' => 4
+    'a' => 5
+    _ => 2
+  }
+}
+
+///|
+fn mtl_swizzle_channels(swizzle : String?) -> (Int32, Int32, Int32, Int32) {
+  match swizzle {
+    Some(s) if s.length() == 4 =>
+      (
+        mtl_swizzle_channel(s[0]),
+        mtl_swizzle_channel(s[1]),
+        mtl_swizzle_channel(s[2]),
+        mtl_swizzle_channel(s[3]),
+      )
+    _ => (2, 3, 4, 5)
   }
 }
 

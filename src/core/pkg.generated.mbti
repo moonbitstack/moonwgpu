@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitstack/moonwgpu/core"
 
 import {
@@ -27,9 +27,9 @@ pub fn resolve_aspect_format(@types.TextureFormat, @types.TextureAspect) -> @typ
 
 pub fn texture_usage_names() -> Array[(String, UInt32)]
 
-pub fn validate_bind_group_descriptor(@types.BindGroupDescriptor, BindGroupLayoutState, Map[UInt64, BufferState], Map[UInt64, ViewState], Map[UInt64, TextureState], Map[UInt64, SamplerState], @types.Limits) -> Unit raise Refused
+pub fn validate_bind_group_descriptor(@types.BindGroupDescriptor, BindGroupLayoutState, Map[UInt64, BufferState], Map[UInt64, ViewState], Map[UInt64, TextureState], Map[UInt64, SamplerState], @types.Limits, features? : @types.Features) -> Unit raise Refused
 
-pub fn validate_bind_group_layout_descriptor(@types.BindGroupLayoutDescriptor, @types.Limits) -> Unit raise Refused
+pub fn validate_bind_group_layout_descriptor(@types.BindGroupLayoutDescriptor, @types.Limits, features? : @types.Features) -> Unit raise Refused
 
 pub fn validate_buffer_descriptor(@types.BufferDescriptor, @types.Limits) -> Unit raise Refused
 
@@ -43,7 +43,7 @@ pub fn validate_copy_buffer_to_buffer(BufferState, Int32, BufferState, Int32, In
 
 pub fn validate_pipeline_layout_descriptor(@types.PipelineLayoutDescriptor, @types.Limits) -> Unit raise Refused
 
-pub fn validate_render_pipeline_descriptor(@types.RenderPipelineDescriptor, @types.Limits) -> Unit raise Refused
+pub fn validate_render_pipeline_descriptor(@types.RenderPipelineDescriptor, @types.Limits, features? : @types.Features) -> Unit raise Refused
 
 pub fn validate_sampler_descriptor(@types.SamplerDescriptor) -> Unit raise Refused
 

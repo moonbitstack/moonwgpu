@@ -494,6 +494,14 @@ typedef struct MtlRenderPass {
   int live;
 } MtlRenderPass;
 
+typedef struct MtlQuerySet {
+  int32_t kind; /* 0 = occlusion, 1 = timestamp */
+  NSUInteger count;
+  ObjectiveCObject object; /* MTLBuffer (occlusion) or MTLCounterSampleBuffer (timestamp) */
+  struct MtlQuerySet *next;
+  int live;
+} MtlQuerySet;
+
 typedef struct MtlQueue {
   ObjectiveCObject queue;
   ObjectiveCObject device;
@@ -527,6 +535,7 @@ static MtlComputePipeline *g_compute_pipelines = NULL;
 static MtlSampler *g_samplers = NULL;
 static MtlRenderPipeline *g_render_pipelines = NULL;
 static MtlRenderPass *g_render_passes = NULL;
+static MtlQuerySet *g_query_sets = NULL;
 static MtlQueue *g_queues = NULL;
 
 static MtlBuffer *find_buffer(int64_t handle) {
@@ -589,6 +598,13 @@ static MtlRenderPipeline *find_render_pipeline(int64_t handle) {
 static MtlRenderPass *find_render_pass(int64_t handle) {
   for (MtlRenderPass *pass = g_render_passes; pass; pass = pass->next) {
     if ((int64_t)(intptr_t)pass == handle) return pass;
+  }
+  return NULL;
+}
+
+static MtlQuerySet *find_query_set(int64_t handle) {
+  for (MtlQuerySet *qs = g_query_sets; qs; qs = qs->next) {
+    if ((int64_t)(intptr_t)qs == handle) return qs;
   }
   return NULL;
 }
@@ -656,6 +672,7 @@ static ObjectiveCObject buffer_object(int64_t handle) {
 }
 
 int32_t mwg_mtl_queue_wait(int64_t queue_handle);
+int32_t mwg_mtl_command_end(int64_t queue_handle);
 
 int64_t mwg_mtl_device_create(void) {
   if (!mtl_init()) return 0;
@@ -697,6 +714,128 @@ int64_t mwg_mtl_device_name(
   if (length > 0) memcpy(destination, utf8, length);
   destination[length] = '\0';
   return (int64_t)length;
+}
+
+static BOOL device_responds(ObjectiveCObject device, const char *selector_name) {
+  typedef BOOL (*MsgSendResponds)(ObjectiveCObject, Selector, Selector);
+  return ((MsgSendResponds)g_msg_send)(
+    device,
+    sel("respondsToSelector:"),
+    sel(selector_name)
+  );
+}
+
+static BOOL device_supports_family(ObjectiveCObject device, NSInteger family) {
+  if (!device_responds(device, "supportsFamily:")) return 0;
+  typedef BOOL (*MsgSendFamily)(ObjectiveCObject, Selector, NSInteger);
+  return ((MsgSendFamily)g_msg_send)(device, sel("supportsFamily:"), family);
+}
+
+static ObjectiveCObject find_timestamp_counter_set(ObjectiveCObject device) {
+  if (!device_responds(device, "counterSets")) return NULL;
+  ObjectiveCObject sets = msg0(device, "counterSets");
+  if (!sets) return NULL;
+  NSUInteger count = ((MsgSendUU1)g_msg_send)(sets, sel("count"));
+  for (NSUInteger i = 0; i < count; i++) {
+    ObjectiveCObject set = ((MsgSendSubscript)g_msg_send)(
+      sets,
+      sel("objectAtIndex:"),
+      i
+    );
+    if (!set) continue;
+    ObjectiveCObject name = msg0(set, "name");
+    if (!name) continue;
+    const char *utf8 = ((MsgSendPointer0)g_msg_send)(name, sel("UTF8String"));
+    if (utf8 && strcmp(utf8, "timestamp") == 0) {
+      return set;
+    }
+  }
+  return NULL;
+}
+
+int32_t mwg_mtl_device_caps(int64_t device_handle, int64_t *out_caps) {
+  if (!device_handle || !out_caps || !mtl_init()) return 0;
+  for (int i = 0; i < 16; i++) out_caps[i] = 0;
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  typedef BOOL (*MsgSendBool0)(ObjectiveCObject, Selector);
+  typedef BOOL (*MsgSendBoolU)(ObjectiveCObject, Selector, NSUInteger);
+  typedef uint64_t (*MsgSendU64_0)(ObjectiveCObject, Selector);
+
+  if (device_responds(device, "supportsBCTextureCompression")) {
+    out_caps[0] = ((MsgSendBool0)g_msg_send)(
+      device,
+      sel("supportsBCTextureCompression")
+    ) ? 1 : 0;
+  }
+  out_caps[1] = device_supports_family(device, 1002L) ? 1 : 0; /* Apple2 */
+  out_caps[2] = device_supports_family(device, 1003L) ? 1 : 0; /* Apple3 */
+  out_caps[3] = device_supports_family(device, 1006L) ? 1 : 0; /* Apple6 */
+  out_caps[4] = device_supports_family(device, 2002L) ? 1 : 0; /* Mac2 */
+  if (device_responds(device, "supports32BitFloatFiltering")) {
+    out_caps[5] = ((MsgSendBool0)g_msg_send)(
+      device,
+      sel("supports32BitFloatFiltering")
+    ) ? 1 : 0;
+  }
+  AutoreleasePoolToken pool = g_pool_push();
+  ObjectiveCObject ts_set = find_timestamp_counter_set(device);
+  if (ts_set && device_responds(device, "supportsCounterSampling:")) {
+    BOOL stage = ((MsgSendBoolU)g_msg_send)(
+      device,
+      sel("supportsCounterSampling:"),
+      0UL
+    );
+    BOOL draw = ((MsgSendBoolU)g_msg_send)(
+      device,
+      sel("supportsCounterSampling:"),
+      1UL
+    );
+    BOOL dispatch = ((MsgSendBoolU)g_msg_send)(
+      device,
+      sel("supportsCounterSampling:"),
+      2UL
+    );
+    out_caps[6] = stage ? 1 : 0;
+    out_caps[7] = draw ? 1 : 0;
+    out_caps[8] = dispatch ? 1 : 0;
+  }
+  g_pool_pop(pool);
+  if (device_responds(device, "hasUnifiedMemory")) {
+    out_caps[9] = ((MsgSendBool0)g_msg_send)(
+      device,
+      sel("hasUnifiedMemory")
+    ) ? 1 : 0;
+  }
+  if (device_responds(device, "maxBufferLength")) {
+    out_caps[10] = (int64_t)((MsgSendU64_0)g_msg_send)(
+      device,
+      sel("maxBufferLength")
+    );
+  }
+  if (device_responds(device, "maxThreadsPerThreadgroup")) {
+    MTLSize sz;
+#if defined(__x86_64__)
+    typedef void (*MsgSendSizeStret)(MTLSize *, ObjectiveCObject, Selector);
+    ((MsgSendSizeStret)g_msg_send_stret)(&sz, device, sel("maxThreadsPerThreadgroup"));
+#else
+    typedef MTLSize (*MsgSendSize0)(ObjectiveCObject, Selector);
+    sz = ((MsgSendSize0)g_msg_send)(device, sel("maxThreadsPerThreadgroup"));
+#endif
+    out_caps[11] = (int64_t)sz.width;
+  }
+  if (device_responds(device, "recommendedMaxWorkingSetSize")) {
+    out_caps[12] = (int64_t)((MsgSendU64_0)g_msg_send)(
+      device,
+      sel("recommendedMaxWorkingSetSize")
+    );
+  }
+  out_caps[13] = device_supports_family(device, 5001L) ? 1 : 0; /* Metal3 */
+  out_caps[14] = device_responds(device, "newMTL4CommandQueue") ? 1 : 0;
+  out_caps[15] = device_responds(
+    device,
+    "newResidencySetWithDescriptor:error:"
+  ) ? 1 : 0;
+  return 1;
 }
 
 int64_t mwg_mtl_queue_create(int64_t device_handle) {
@@ -1869,6 +2008,379 @@ void mwg_mtl_render_pipeline_destroy(int64_t handle) {
   record->live = 0;
 }
 
+static ObjectiveCObject ensure_render(int64_t queue_handle);
+
+int64_t mwg_mtl_query_set_create(
+  int64_t device_handle,
+  int32_t kind,
+  NSUInteger count
+) {
+  if (!device_handle || count == 0 || !mtl_init()) return 0;
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  ObjectiveCObject obj = NULL;
+  if (kind == 0) {
+    NSUInteger bytes = count * 8UL;
+    obj = ((MsgSendObject2U)g_msg_send)(
+      device,
+      sel("newBufferWithLength:options:"),
+      bytes,
+      0UL
+    );
+    if (!obj) {
+      mtl_error("metal: failed to allocate occlusion query visibility buffer");
+      return 0;
+    }
+    void *ptr = ((MsgSendPointer0)g_msg_send)(obj, sel("contents"));
+    if (ptr) memset(ptr, 0, bytes);
+  } else {
+    AutoreleasePoolToken pool = g_pool_push();
+    ObjectiveCObject ts_set = find_timestamp_counter_set(device);
+    ObjectiveCObject desc_cls = g_object_class(
+      "MTLCounterSampleBufferDescriptor"
+    );
+    if (!ts_set || !desc_cls) {
+      g_pool_pop(pool);
+      mtl_error("metal: timestamp counter set is not supported on this device");
+      return 0;
+    }
+    ObjectiveCObject desc = msg0(msg0(desc_cls, "alloc"), "init");
+    if (!desc) {
+      g_pool_pop(pool);
+      mtl_error("metal: failed to allocate MTLCounterSampleBufferDescriptor");
+      return 0;
+    }
+    ((MsgSendVoid1)g_msg_send)(desc, sel("setCounterSet:"), ts_set);
+    ((MsgSendVoidU0)g_msg_send)(desc, sel("setStorageMode:"), 0UL);
+    ((MsgSendVoidU0)g_msg_send)(desc, sel("setSampleCount:"), count);
+    ObjectiveCObject err = NULL;
+    typedef ObjectiveCObject (*MsgSendNewCSB)(
+      ObjectiveCObject,
+      Selector,
+      ObjectiveCObject,
+      ObjectiveCObject *
+    );
+    obj = ((MsgSendNewCSB)g_msg_send)(
+      device,
+      sel("newCounterSampleBufferWithDescriptor:error:"),
+      desc,
+      &err
+    );
+    msg_void0(desc, "release");
+    if (!obj) {
+      char *msg = copy_error_description(err);
+      if (msg) {
+        mtl_error(msg);
+        free(msg);
+      } else {
+        mtl_error("metal: failed to create timestamp counter sample buffer");
+      }
+      g_pool_pop(pool);
+      return 0;
+    }
+    g_pool_pop(pool);
+  }
+  MtlQuerySet *qs = calloc(1, sizeof(MtlQuerySet));
+  if (!qs) {
+    msg_void0(obj, "release");
+    mtl_error("metal: out of host memory for query set");
+    return 0;
+  }
+  qs->kind = kind;
+  qs->count = count;
+  qs->object = obj;
+  qs->live = 1;
+  qs->next = g_query_sets;
+  g_query_sets = qs;
+  return (int64_t)(intptr_t)qs;
+}
+
+void mwg_mtl_query_set_destroy(int64_t handle) {
+  MtlQuerySet *qs = find_query_set(handle);
+  if (!qs || !qs->live) return;
+  if (qs->object) {
+    msg_void0(qs->object, "release");
+    qs->object = NULL;
+  }
+  qs->live = 0;
+}
+
+int32_t mwg_mtl_render_pass_set_occlusion(
+  int64_t pass_handle,
+  int64_t query_set_handle
+) {
+  MtlRenderPass *pass = find_render_pass(pass_handle);
+  MtlQuerySet *qs = find_query_set(query_set_handle);
+  if (!pass || !pass->live || !qs || !qs->live || qs->kind != 0) {
+    mtl_error("metal: invalid occlusion query set for render pass");
+    return 0;
+  }
+  ((MsgSendVoid1)g_msg_send)(
+    pass->descriptor,
+    sel("setVisibilityResultBuffer:"),
+    qs->object
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_pass_set_timestamps(
+  int64_t pass_handle,
+  int64_t query_set_handle,
+  int32_t begin_index,
+  int32_t end_index
+) {
+  MtlRenderPass *pass = find_render_pass(pass_handle);
+  MtlQuerySet *qs = find_query_set(query_set_handle);
+  if (!pass || !pass->live || !qs || !qs->live || qs->kind != 1) {
+    mtl_error("metal: invalid timestamp query set for render pass");
+    return 0;
+  }
+  ObjectiveCObject attachments = msg0(
+    pass->descriptor,
+    "sampleBufferAttachments"
+  );
+  if (!attachments) {
+    mtl_error("metal: render pass sampleBufferAttachments unavailable");
+    return 0;
+  }
+  ObjectiveCObject att = ((MsgSendSubscript)g_msg_send)(
+    attachments,
+    sel("objectAtIndexedSubscript:"),
+    0UL
+  );
+  if (!att) {
+    mtl_error("metal: failed to fetch render sample buffer attachment 0");
+    return 0;
+  }
+  NSUInteger dont_sample = (NSUInteger)-1;
+  ((MsgSendVoid1)g_msg_send)(att, sel("setSampleBuffer:"), qs->object);
+  ((MsgSendVoidU0)g_msg_send)(
+    att,
+    sel("setStartOfVertexSampleIndex:"),
+    begin_index >= 0 ? (NSUInteger)begin_index : dont_sample
+  );
+  ((MsgSendVoidU0)g_msg_send)(
+    att,
+    sel("setEndOfVertexSampleIndex:"),
+    dont_sample
+  );
+  ((MsgSendVoidU0)g_msg_send)(
+    att,
+    sel("setStartOfFragmentSampleIndex:"),
+    dont_sample
+  );
+  ((MsgSendVoidU0)g_msg_send)(
+    att,
+    sel("setEndOfFragmentSampleIndex:"),
+    end_index >= 0 ? (NSUInteger)end_index : dont_sample
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_visibility_mode(
+  int64_t queue_handle,
+  int32_t mode,
+  NSUInteger offset
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  if (!render) return 0;
+  ((MsgSendVoidUInt2)g_msg_send)(
+    render,
+    sel("setVisibilityResultMode:offset:"),
+    (NSUInteger)mode,
+    offset
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_write_timestamp(
+  int64_t queue_handle,
+  int64_t query_set_handle,
+  NSUInteger index
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  MtlQuerySet *qs = find_query_set(query_set_handle);
+  if (!render || !qs || !qs->live || qs->kind != 1) {
+    mtl_error("metal: invalid render timestamp write");
+    return 0;
+  }
+  typedef void (*MsgSendSampleCounters)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    NSUInteger,
+    BOOL
+  );
+  ((MsgSendSampleCounters)g_msg_send)(
+    render,
+    sel("sampleCountersInBuffer:atSampleIndex:withBarrier:"),
+    qs->object,
+    index,
+    1
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_compute_begin_with_timestamps(
+  int64_t queue_handle,
+  int64_t query_set_handle,
+  int32_t begin_index,
+  int32_t end_index
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  MtlQuerySet *qs = find_query_set(query_set_handle);
+  if (!queue || !queue->live || !queue->command_buffer || !qs || !qs->live ||
+      qs->kind != 1) {
+    mtl_error("metal: invalid compute pass timestamp descriptor");
+    return 0;
+  }
+  end_encoders(queue);
+  ObjectiveCObject cls = g_object_class("MTLComputePassDescriptor");
+  if (!cls) {
+    mtl_error("metal: MTLComputePassDescriptor is unavailable");
+    return 0;
+  }
+  ObjectiveCObject desc = msg0(cls, "computePassDescriptor");
+  if (!desc) {
+    mtl_error("metal: failed to allocate MTLComputePassDescriptor");
+    return 0;
+  }
+  ObjectiveCObject attachments = msg0(desc, "sampleBufferAttachments");
+  ObjectiveCObject att = ((MsgSendSubscript)g_msg_send)(
+    attachments,
+    sel("objectAtIndexedSubscript:"),
+    0UL
+  );
+  NSUInteger dont_sample = (NSUInteger)-1;
+  ((MsgSendVoid1)g_msg_send)(att, sel("setSampleBuffer:"), qs->object);
+  ((MsgSendVoidU0)g_msg_send)(
+    att,
+    sel("setStartOfEncoderSampleIndex:"),
+    begin_index >= 0 ? (NSUInteger)begin_index : dont_sample
+  );
+  ((MsgSendVoidU0)g_msg_send)(
+    att,
+    sel("setEndOfEncoderSampleIndex:"),
+    end_index >= 0 ? (NSUInteger)end_index : dont_sample
+  );
+  ObjectiveCObject encoder = msg1object(
+    queue->command_buffer,
+    "computeCommandEncoderWithDescriptor:",
+    desc
+  );
+  if (!encoder) {
+    mtl_error("metal: failed to create compute encoder with timestamps");
+    return 0;
+  }
+  queue->compute = encoder;
+  return 1;
+}
+
+int32_t mwg_mtl_compute_write_timestamp(
+  int64_t queue_handle,
+  int64_t query_set_handle,
+  NSUInteger index
+) {
+  ObjectiveCObject compute = ensure_compute(queue_handle);
+  MtlQuerySet *qs = find_query_set(query_set_handle);
+  if (!compute || !qs || !qs->live || qs->kind != 1) {
+    mtl_error("metal: invalid compute timestamp write");
+    return 0;
+  }
+  typedef void (*MsgSendSampleCounters)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    NSUInteger,
+    BOOL
+  );
+  ((MsgSendSampleCounters)g_msg_send)(
+    compute,
+    sel("sampleCountersInBuffer:atSampleIndex:withBarrier:"),
+    qs->object,
+    index,
+    1
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_blit_resolve_query_set(
+  int64_t queue_handle,
+  int64_t query_set_handle,
+  NSUInteger first_query,
+  NSUInteger query_count,
+  int64_t dst_buffer_handle,
+  NSUInteger dst_offset
+) {
+  ObjectiveCObject blit = ensure_blit(queue_handle);
+  MtlQuerySet *qs = find_query_set(query_set_handle);
+  ObjectiveCObject dst = buffer_object(dst_buffer_handle);
+  if (!blit || !qs || !qs->live || !dst) {
+    mtl_error("metal: invalid resolveQuerySet arguments");
+    return 0;
+  }
+  if (qs->kind == 0) {
+    ((MsgSendVoidBufferCopy)g_msg_send)(
+      blit,
+      sel("copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:"),
+      qs->object,
+      first_query * 8UL,
+      dst,
+      dst_offset,
+      query_count * 8UL
+    );
+  } else {
+    /* On Apple Silicon (including M4), MTLBlitCommandEncoder.resolveCounters
+     * can read zero before hardware counter writeback finishes; resolving via
+     * MTLCounterSampleBuffer.resolveCounterRange: after completing prior work
+     * yields the exact hardware timestamps and keeps subsequent GPU commands
+     * in the same submission coherent. */
+    MtlBuffer *dst_rec = find_buffer(dst_buffer_handle);
+    if (!dst_rec || !dst_rec->live) {
+      mtl_error("metal: resolveQuerySet destination buffer is not live");
+      return 0;
+    }
+    if (dst_offset + query_count * 8UL > dst_rec->length) {
+      mtl_error("metal: resolveQuerySet destination range out of bounds");
+      return 0;
+    }
+    if (!mwg_mtl_command_end(queue_handle)) return 0;
+    if (!mwg_mtl_queue_wait(queue_handle)) return 0;
+    AutoreleasePoolToken pool = g_pool_push();
+    typedef struct {
+      NSUInteger location;
+      NSUInteger length;
+    } MtlRange;
+    MtlRange range = { first_query, query_count };
+    typedef ObjectiveCObject (*MsgSendResolveRange)(
+      ObjectiveCObject,
+      Selector,
+      MtlRange
+    );
+    ObjectiveCObject data = ((MsgSendResolveRange)g_msg_send)(
+      qs->object,
+      sel("resolveCounterRange:"),
+      range
+    );
+    if (!data) {
+      g_pool_pop(pool);
+      mtl_error("metal: resolveCounterRange returned nil");
+      return 0;
+    }
+    const void *src_bytes = ((MsgSendPointer0)g_msg_send)(data, sel("bytes"));
+    NSUInteger data_len = ((MsgSendUU1)g_msg_send)(data, sel("length"));
+    void *dst_ptr = ((MsgSendPointer0)g_msg_send)(dst, sel("contents"));
+    if (!src_bytes || !dst_ptr || data_len < query_count * 8UL) {
+      g_pool_pop(pool);
+      mtl_error("metal: failed to copy resolved counter data");
+      return 0;
+    }
+    memcpy((uint8_t *)dst_ptr + dst_offset, src_bytes, query_count * 8UL);
+    g_pool_pop(pool);
+    if (!mwg_mtl_command_begin(queue_handle)) return 0;
+  }
+  return 1;
+}
+
 int32_t mwg_mtl_compute_begin(int64_t queue_handle) {
   MtlQueue *queue = find_queue(queue_handle);
   if (!queue || !queue->live) {
@@ -2921,14 +3433,18 @@ void mwg_mtl_texture_destroy(int64_t handle) {
   record->live = 0;
 }
 
-int64_t mwg_mtl_texture_view_create(
+int64_t mwg_mtl_texture_view_create_swizzle(
   int64_t texture_handle,
   NSUInteger pixel_format,
   NSUInteger texture_type,
   NSUInteger base_mip,
   NSUInteger mip_count,
   NSUInteger base_slice,
-  NSUInteger slice_count
+  NSUInteger slice_count,
+  int32_t swizzle_r,
+  int32_t swizzle_g,
+  int32_t swizzle_b,
+  int32_t swizzle_a
 ) {
   MtlTexture *record = find_texture(texture_handle);
   if (!record || !record->live) {
@@ -2941,22 +3457,58 @@ int64_t mwg_mtl_texture_view_create(
   } MTRange;
   MTRange levels = { base_mip, mip_count };
   MTRange slices = { base_slice, slice_count };
-  typedef ObjectiveCObject (*MsgSendView)(
-    ObjectiveCObject,
-    Selector,
-    NSUInteger,
-    NSUInteger,
-    MTRange,
-    MTRange
-  );
-  ObjectiveCObject view = ((MsgSendView)g_msg_send)(
-    record->object,
-    sel("newTextureViewWithPixelFormat:textureType:levels:slices:"),
-    pixel_format,
-    texture_type,
-    levels,
-    slices
-  );
+  ObjectiveCObject view = NULL;
+  int identity = (swizzle_r == 2 && swizzle_g == 3 && swizzle_b == 4 &&
+                  swizzle_a == 5);
+  if (identity) {
+    typedef ObjectiveCObject (*MsgSendView)(
+      ObjectiveCObject,
+      Selector,
+      NSUInteger,
+      NSUInteger,
+      MTRange,
+      MTRange
+    );
+    view = ((MsgSendView)g_msg_send)(
+      record->object,
+      sel("newTextureViewWithPixelFormat:textureType:levels:slices:"),
+      pixel_format,
+      texture_type,
+      levels,
+      slices
+    );
+  } else {
+    typedef struct {
+      uint8_t red;
+      uint8_t green;
+      uint8_t blue;
+      uint8_t alpha;
+    } MtlSwizzleChannels;
+    MtlSwizzleChannels sw = {
+      (uint8_t)swizzle_r,
+      (uint8_t)swizzle_g,
+      (uint8_t)swizzle_b,
+      (uint8_t)swizzle_a
+    };
+    typedef ObjectiveCObject (*MsgSendViewSwizzle)(
+      ObjectiveCObject,
+      Selector,
+      NSUInteger,
+      NSUInteger,
+      MTRange,
+      MTRange,
+      MtlSwizzleChannels
+    );
+    view = ((MsgSendViewSwizzle)g_msg_send)(
+      record->object,
+      sel("newTextureViewWithPixelFormat:textureType:levels:slices:swizzle:"),
+      pixel_format,
+      texture_type,
+      levels,
+      slices,
+      sw
+    );
+  }
   if (!view) {
     mtl_error("metal: failed to create a texture view");
     return 0;
@@ -2975,6 +3527,30 @@ int64_t mwg_mtl_texture_view_create(
   view_record->next = g_textures;
   g_textures = view_record;
   return (int64_t)(intptr_t)view_record;
+}
+
+int64_t mwg_mtl_texture_view_create(
+  int64_t texture_handle,
+  NSUInteger pixel_format,
+  NSUInteger texture_type,
+  NSUInteger base_mip,
+  NSUInteger mip_count,
+  NSUInteger base_slice,
+  NSUInteger slice_count
+) {
+  return mwg_mtl_texture_view_create_swizzle(
+    texture_handle,
+    pixel_format,
+    texture_type,
+    base_mip,
+    mip_count,
+    base_slice,
+    slice_count,
+    2,
+    3,
+    4,
+    5
+  );
 }
 
 int32_t mwg_mtl_texture_write(
@@ -4158,5 +4734,34 @@ int32_t mwg_mtl_surface_present(int64_t q, int64_t d) {
 }
 void mwg_mtl_surface_release_drawable(int64_t d) { (void)d; }
 void mwg_mtl_surface_destroy(int64_t s) { (void)s; }
+int32_t mwg_mtl_device_caps(int64_t d, int64_t *o) { (void)d; (void)o; return 0; }
+int64_t mwg_mtl_query_set_create(int64_t d, int32_t k, unsigned long c) {
+  (void)d; (void)k; (void)c; return 0;
+}
+void mwg_mtl_query_set_destroy(int64_t h) { (void)h; }
+int32_t mwg_mtl_render_pass_set_occlusion(int64_t p, int64_t q) {
+  (void)p; (void)q; return 0;
+}
+int32_t mwg_mtl_render_pass_set_timestamps(int64_t p, int64_t q, int32_t b, int32_t e) {
+  (void)p; (void)q; (void)b; (void)e; return 0;
+}
+int32_t mwg_mtl_render_set_visibility_mode(int64_t q, int32_t m, unsigned long o) {
+  (void)q; (void)m; (void)o; return 0;
+}
+int32_t mwg_mtl_render_write_timestamp(int64_t q, int64_t qs, unsigned long i) {
+  (void)q; (void)qs; (void)i; return 0;
+}
+int32_t mwg_mtl_compute_begin_with_timestamps(int64_t q, int64_t qs, int32_t b, int32_t e) {
+  (void)q; (void)qs; (void)b; (void)e; return 0;
+}
+int32_t mwg_mtl_compute_write_timestamp(int64_t q, int64_t qs, unsigned long i) {
+  (void)q; (void)qs; (void)i; return 0;
+}
+int32_t mwg_mtl_blit_resolve_query_set(int64_t q, int64_t qs, unsigned long f, unsigned long c, int64_t d, unsigned long o) {
+  (void)q; (void)qs; (void)f; (void)c; (void)d; (void)o; return 0;
+}
+int64_t mwg_mtl_texture_view_create_swizzle(int64_t t, unsigned long p, unsigned long ty, unsigned long bm, unsigned long mc, unsigned long bs, unsigned long sc, int32_t sr, int32_t sg, int32_t sb, int32_t sa) {
+  (void)t; (void)p; (void)ty; (void)bm; (void)mc; (void)bs; (void)sc; (void)sr; (void)sg; (void)sb; (void)sa; return 0;
+}
 
 #endif

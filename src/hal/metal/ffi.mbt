@@ -549,32 +549,6 @@ fn mtl_texture_destroy(_texture : Int64) -> Unit {
 
 ///|
 #cfg(target="native")
-extern "C" fn mtl_texture_view_create(
-  texture : Int64,
-  pixel_format : UInt64,
-  texture_type : UInt64,
-  base_mip : UInt64,
-  mip_count : UInt64,
-  base_slice : UInt64,
-  slice_count : UInt64,
-) -> Int64 = "mwg_mtl_texture_view_create"
-
-///|
-#cfg(not(target="native"))
-fn mtl_texture_view_create(
-  _texture : Int64,
-  _pixel_format : UInt64,
-  _texture_type : UInt64,
-  _base_mip : UInt64,
-  _mip_count : UInt64,
-  _base_slice : UInt64,
-  _slice_count : UInt64,
-) -> Int64 {
-  0
-}
-
-///|
-#cfg(target="native")
 #borrow(source)
 extern "C" fn mtl_texture_write(
   texture : Int64,
@@ -1572,4 +1546,211 @@ extern "C" fn mtl_surface_destroy(surface : Int64) = "mwg_mtl_surface_destroy"
 #cfg(not(target="native"))
 fn mtl_surface_destroy(_surface : Int64) -> Unit {
 
+}
+
+///|
+#cfg(target="native")
+#borrow(out_caps)
+extern "C" fn mtl_device_caps(
+  device : Int64,
+  out_caps : FixedArray[Int64],
+) -> Int32 = "mwg_mtl_device_caps"
+
+///|
+#cfg(not(target="native"))
+fn mtl_device_caps(_device : Int64, _out_caps : FixedArray[Int64]) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_query_set_create(
+  device : Int64,
+  kind : Int32,
+  count : UInt64,
+) -> Int64 = "mwg_mtl_query_set_create"
+
+///|
+#cfg(not(target="native"))
+fn mtl_query_set_create(
+  _device : Int64,
+  _kind : Int32,
+  _count : UInt64,
+) -> Int64 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_query_set_destroy(query_set : Int64) = "mwg_mtl_query_set_destroy"
+
+///|
+#cfg(not(target="native"))
+fn mtl_query_set_destroy(_query_set : Int64) -> Unit {
+
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_render_pass_set_occlusion(
+  pass : Int64,
+  query_set : Int64,
+) -> Int32 = "mwg_mtl_render_pass_set_occlusion"
+
+///|
+#cfg(not(target="native"))
+fn mtl_render_pass_set_occlusion(_pass : Int64, _query_set : Int64) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_render_pass_set_timestamps(
+  pass : Int64,
+  query_set : Int64,
+  begin_index : Int32,
+  end_index : Int32,
+) -> Int32 = "mwg_mtl_render_pass_set_timestamps"
+
+///|
+#cfg(not(target="native"))
+fn mtl_render_pass_set_timestamps(
+  _pass : Int64,
+  _query_set : Int64,
+  _begin_index : Int32,
+  _end_index : Int32,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_render_set_visibility_mode(
+  queue : Int64,
+  mode : Int32,
+  offset : UInt64,
+) -> Int32 = "mwg_mtl_render_set_visibility_mode"
+
+///|
+#cfg(not(target="native"))
+fn mtl_render_set_visibility_mode(
+  _queue : Int64,
+  _mode : Int32,
+  _offset : UInt64,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_render_write_timestamp(
+  queue : Int64,
+  query_set : Int64,
+  index : UInt64,
+) -> Int32 = "mwg_mtl_render_write_timestamp"
+
+///|
+#cfg(not(target="native"))
+fn mtl_render_write_timestamp(
+  _queue : Int64,
+  _query_set : Int64,
+  _index : UInt64,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_compute_begin_with_timestamps(
+  queue : Int64,
+  query_set : Int64,
+  begin_index : Int32,
+  end_index : Int32,
+) -> Int32 = "mwg_mtl_compute_begin_with_timestamps"
+
+///|
+#cfg(not(target="native"))
+fn mtl_compute_begin_with_timestamps(
+  _queue : Int64,
+  _query_set : Int64,
+  _begin_index : Int32,
+  _end_index : Int32,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_compute_write_timestamp(
+  queue : Int64,
+  query_set : Int64,
+  index : UInt64,
+) -> Int32 = "mwg_mtl_compute_write_timestamp"
+
+///|
+#cfg(not(target="native"))
+fn mtl_compute_write_timestamp(
+  _queue : Int64,
+  _query_set : Int64,
+  _index : UInt64,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_blit_resolve_query_set(
+  queue : Int64,
+  query_set : Int64,
+  first_query : UInt64,
+  query_count : UInt64,
+  dst_buffer : Int64,
+  dst_offset : UInt64,
+) -> Int32 = "mwg_mtl_blit_resolve_query_set"
+
+///|
+#cfg(not(target="native"))
+fn mtl_blit_resolve_query_set(
+  _queue : Int64,
+  _query_set : Int64,
+  _first_query : UInt64,
+  _query_count : UInt64,
+  _dst_buffer : Int64,
+  _dst_offset : UInt64,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_texture_view_create_swizzle(
+  texture : Int64,
+  pixel_format : UInt64,
+  texture_type : UInt64,
+  base_mip : UInt64,
+  mip_count : UInt64,
+  base_slice : UInt64,
+  slice_count : UInt64,
+  swizzle_r : Int32,
+  swizzle_g : Int32,
+  swizzle_b : Int32,
+  swizzle_a : Int32,
+) -> Int64 = "mwg_mtl_texture_view_create_swizzle"
+
+///|
+#cfg(not(target="native"))
+fn mtl_texture_view_create_swizzle(
+  _texture : Int64,
+  _pixel_format : UInt64,
+  _texture_type : UInt64,
+  _base_mip : UInt64,
+  _mip_count : UInt64,
+  _base_slice : UInt64,
+  _slice_count : UInt64,
+  _swizzle_r : Int32,
+  _swizzle_g : Int32,
+  _swizzle_b : Int32,
+  _swizzle_a : Int32,
+) -> Int64 {
+  0
 }

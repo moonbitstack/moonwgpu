@@ -18,6 +18,7 @@ pub struct Backend {
   mut device : Int64
   mut queue : Int64
   reason : String
+  caps : DeviceCaps
   buffers : Map[UInt64, BufferRecord]
   textures : Map[UInt64, TextureRecord]
   views : Map[UInt64, ViewRecord]
@@ -28,12 +29,15 @@ pub struct Backend {
   compute_pipelines : Map[UInt64, ComputePipelineRecord]
   render_pipelines : Map[UInt64, RenderPipelineRecord]
   samplers : Map[UInt64, SamplerRecord]
+  query_sets : Map[UInt64, QuerySetRecord]
+  external_textures : Map[UInt64, ExternalTextureRecord]
   pending_surface_textures : Map[UInt64, Int64]
   mut next_id : UInt64
 }
 pub fn Backend::adopt_metal_layer(Self, layer_handle~ : Int64, width~ : Int32, height~ : Int32, scale? : Double, maximum_drawable_count? : Int32, label? : String) -> MetalSurface raise @hal.HalError
 pub fn Backend::available(Self) -> Bool
 pub fn Backend::buffer_bytes(Self, @types.BufferId) -> Array[Byte] raise @hal.HalError
+pub fn Backend::capabilities(Self) -> DeviceCaps
 pub fn Backend::close(Self) -> Unit
 pub fn Backend::create_layer_surface(Self, width~ : Int32, height~ : Int32, scale? : Double, maximum_drawable_count? : Int32, label? : String) -> MetalSurface raise @hal.HalError
 pub fn Backend::create_window_surface(Self, width~ : Int32, height~ : Int32, title? : String, maximum_drawable_count? : Int32) -> MetalSurface raise @hal.HalError
@@ -52,6 +56,31 @@ pub struct ComputePipelineRecord {
   handle : Int64
   workgroup_size : Array[Int32]
   // private fields
+}
+
+pub struct DeviceCaps {
+  supports_bc : Bool
+  supports_apple2 : Bool
+  supports_apple3 : Bool
+  supports_apple6 : Bool
+  supports_mac2 : Bool
+  supports_f32_filtering : Bool
+  supports_timestamp_stage : Bool
+  supports_timestamp_draw : Bool
+  supports_timestamp_dispatch : Bool
+  has_unified_memory : Bool
+  max_buffer_length : Int64
+  max_threads_per_threadgroup : Int64
+  recommended_max_working_set : Int64
+  supports_metal3 : Bool
+  supports_metal4 : Bool
+  supports_residency_sets : Bool
+}
+
+pub struct ExternalTextureRecord {
+  handle : Int64
+  descriptor : @types.ExternalTextureDescriptor
+  mut destroyed : Bool
 }
 
 pub struct MetalSurface {
@@ -78,6 +107,12 @@ pub fn MetalSurface::resize(Self, width~ : Int32, height~ : Int32, scale? : Doub
 pub fn MetalSurface::scale(Self) -> Double
 pub fn MetalSurface::set_visible(Self, Bool) -> Unit
 pub impl @hal.Surface for MetalSurface
+
+pub struct QuerySetRecord {
+  handle : Int64
+  descriptor : @types.QuerySetDescriptor
+  mut destroyed : Bool
+}
 
 pub struct RenderPipelineRecord {
   handle : Int64

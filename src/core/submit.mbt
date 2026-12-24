@@ -25,8 +25,13 @@ fn Hub::validate_colour_attachment(
   }
   let texture = self.texture(view.texture)
   let info = view.format.info()
+  let renderable = info.render_attachment ||
+    (
+      view.format == @types.TextureFormat::Rg11b10ufloat &&
+      self.features.contains(@types.Rg11b10ufloatRenderable)
+    )
   require(
-    info.render_attachment,
+    renderable,
     @types.InvalidPassDescriptor,
     "\{at}.view",
     "a renderable format",
