@@ -67,6 +67,12 @@ pub(open) trait Hal {
   /// the buffer is mapped for reading.
   fn read_buffer(Self, @types.BufferId, Int32, Int32) -> Bytes raise HalError
   fn create_texture(Self, @types.TextureDescriptor) -> @types.TextureId raise HalError
+  ///|
+  /// Register a texture a host surface already owns under its own identity.
+  /// The backend must accept `id` as a live texture; it must not allocate a
+  /// replacement id. Destroying it retires the backend's metadata, not the
+  /// host's drawable.
+  fn adopt_texture(Self, @types.TextureId, @types.TextureDescriptor) -> Unit raise HalError
   fn destroy_texture(Self, @types.TextureId) -> Unit
   fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -> @types.TextureViewId raise HalError
   fn create_sampler(Self, @types.SamplerDescriptor) -> @types.SamplerId raise HalError

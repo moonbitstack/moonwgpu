@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "moonbitstack/moonwgpu/hal/memory"
 
 import {
@@ -17,6 +17,7 @@ pub struct Backend {
   features : @types.Features
   buffers : @seq.SlotMap[BufferRecord]
   textures : @seq.SlotMap[TextureRecord]
+  surface_textures : Map[UInt64, TextureRecord]
   views : @seq.SlotMap[@types.TextureViewDescriptor]
   samplers : @seq.SlotMap[@types.SamplerDescriptor]
   shader_modules : @seq.SlotMap[ShaderModuleRecord]

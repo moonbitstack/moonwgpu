@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "moonbitstack/moonwgpu"
 
 import {
@@ -83,6 +83,7 @@ pub struct CanvasContext {
   surface : &@hal.Surface
   mut device : Device?
   mut configuration : @types.SurfaceConfiguration?
+  mut acquired : @types.TextureId?
 }
 pub fn CanvasContext::canvas(Self) -> String
 pub fn CanvasContext::capabilities(Self) -> @types.SurfaceCapabilities

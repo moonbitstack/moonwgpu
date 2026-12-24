@@ -349,8 +349,105 @@ pub fn Hub::create_texture(
   let id = self.backend.create_texture(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
   }
-  self.textures[id.raw()] = { descriptor, destroyed: false, }
+  self.textures[id.raw()] = {
+    descriptor,
+    destroyed: false,
+    surface_owned: false,
+  }
   id
+}
+
+///|
+/// Register a texture identity that a host surface already owns. The backend
+/// adopts the same id, so views, bind groups and command validation agree on
+/// one identity without creating a second native texture.
+pub fn Hub::adopt_surface_texture(
+  self : Hub,
+  id : @types.TextureId,
+  descriptor : @types.TextureDescriptor,
+) -> Unit raise Refused {
+  self.ensure_alive()
+  validate_texture_descriptor(descriptor, self.limits, self.features)
+  match self.textures.get(id.raw()) {
+    Some(state) if state.surface_owned && !state.destroyed =>
+      raise invalid(
+        @types.InvalidResource,
+        "surface.frame",
+        "a newly acquired frame",
+        id.raw().to_string(),
+      )
+    _ => ()
+  }
+  self.backend.adopt_texture(id, descriptor) catch {
+    error => raise self.report(Refused::from_hal(error))
+  }
+  self.textures[id.raw()] = {
+    descriptor,
+    destroyed: false,
+    surface_owned: true,
+  }
+}
+
+///|
+/// Forget every frame owned by a surface that is being unconfigured.
+pub fn Hub::release_surface_textures(self : Hub) -> Unit {
+  let ids : Array[UInt64] = []
+  for key, state in self.textures {
+    if state.surface_owned {
+      ids.push(key)
+    }
+  }
+  for id in ids {
+    let state = self.textures.get(id).unwrap()
+    self.textures.remove(id)
+    if !state.destroyed {
+      self.backend.destroy_texture(@types.TextureId::from_raw(id))
+    }
+  }
+}
+
+///|
+/// Validate that a frame is the live surface texture before presentation.
+pub fn Hub::present_surface_texture(
+  self : Hub,
+  id : @types.TextureId,
+) -> Unit raise Refused {
+  self.ensure_alive()
+  match self.textures.get(id.raw()) {
+    Some(state) =>
+      if state.surface_owned && !state.destroyed {
+        ()
+      } else {
+        raise invalid(
+          @types.InvalidResource,
+          "texture",
+          "the acquired surface frame",
+          id.raw().to_string(),
+        )
+      }
+    None =>
+      raise invalid(
+        @types.InvalidResource,
+        "texture",
+        "the acquired surface frame",
+        id.raw().to_string(),
+      )
+  }
+}
+
+///|
+/// Forget the validation state of a frame the surface has taken back.
+pub fn Hub::retire_surface_texture(self : Hub, id : @types.TextureId) -> Unit {
+  match self.textures.get(id.raw()) {
+    Some(state) =>
+      if state.surface_owned {
+        self.textures.remove(id.raw())
+        if !state.destroyed {
+          self.backend.destroy_texture(id)
+        }
+      }
+    None => ()
+  }
 }
 
 ///|
@@ -675,7 +772,9 @@ pub fn Hub::destroy_texture(self : Hub, id : @types.TextureId) -> Unit {
   match self.textures.get(id.raw()) {
     Some(state) => {
       state.destroyed = true
-      self.backend.destroy_texture(id)
+      if !state.surface_owned {
+        self.backend.destroy_texture(id)
+      }
     }
     None => ()
   }

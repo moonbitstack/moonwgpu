@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "moonbitstack/moonwgpu/hal"
 
 import {
@@ -40,6 +40,7 @@ pub(open) trait Hal {
   fn write_buffer(Self, @types.BufferId, Int32, Bytes) -> Unit raise HalError
   fn read_buffer(Self, @types.BufferId, Int32, Int32) -> Bytes raise HalError
   fn create_texture(Self, @types.TextureDescriptor) -> @types.TextureId raise HalError
+  fn adopt_texture(Self, @types.TextureId, @types.TextureDescriptor) -> Unit raise HalError
   fn destroy_texture(Self, @types.TextureId) -> Unit
   fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -> @types.TextureViewId raise HalError
   fn create_sampler(Self, @types.SamplerDescriptor) -> @types.SamplerId raise HalError

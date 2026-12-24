@@ -79,6 +79,11 @@ pub impl Hal for Unbound with fn create_texture(self, _descriptor) -> @types.Tex
 }
 
 ///|
+pub impl Hal for Unbound with fn adopt_texture(self, _id, _descriptor) -> Unit raise HalError {
+  raise HalError::unsupported(self.reason())
+}
+
+///|
 pub impl Hal for Unbound with fn destroy_texture(_self, _id) {
   ()
 }
@@ -186,6 +191,7 @@ pub extend Unbound with Hal::{
   write_buffer,
   read_buffer,
   create_texture,
+  adopt_texture,
   destroy_texture,
   create_texture_view,
   create_sampler,

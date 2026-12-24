@@ -259,6 +259,17 @@ pub impl @hal.Hal for Backend with fn create_texture(self, descriptor) -> @types
 }
 
 ///|
+pub impl @hal.Hal for Backend with fn adopt_texture(
+  _self,
+  _texture,
+  _descriptor,
+) -> Unit raise @hal.HalError {
+  raise @hal.HalError::unsupported(
+    "gles: surface-backed textures are not implemented",
+  )
+}
+
+///|
 pub impl @hal.Hal for Backend with fn destroy_texture(self, id) {
   match self.textures.get(id.raw()) {
     Some(rec) =>
@@ -638,6 +649,7 @@ pub extend Backend with @hal.Hal::{
   write_buffer,
   read_buffer,
   create_texture,
+  adopt_texture,
   destroy_texture,
   create_texture_view,
   create_sampler,
