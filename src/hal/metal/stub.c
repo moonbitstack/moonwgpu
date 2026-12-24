@@ -137,6 +137,19 @@ typedef ObjectiveCObject (*MsgSendSetObject1)(
   Selector,
   ObjectiveCObject
 );
+typedef void (*MsgSendVoidBuffer)(
+  ObjectiveCObject,
+  Selector,
+  ObjectiveCObject,
+  NSUInteger,
+  NSUInteger
+);
+typedef void (*MsgSendVoidSizes)(
+  ObjectiveCObject,
+  Selector,
+  MTLSize,
+  MTLSize
+);
 typedef ObjectiveCObject (*MsgSendSetSize)(
   ObjectiveCObject,
   Selector,
@@ -282,11 +295,24 @@ typedef struct MtlTexture {
   int live;
 } MtlTexture;
 
+typedef struct MtlLibrary {
+  ObjectiveCObject object;
+  struct MtlLibrary *next;
+  int live;
+} MtlLibrary;
+
+typedef struct MtlComputePipeline {
+  ObjectiveCObject object;
+  struct MtlComputePipeline *next;
+  int live;
+} MtlComputePipeline;
+
 typedef struct MtlQueue {
   ObjectiveCObject queue;
   ObjectiveCObject device;
   ObjectiveCObject command_buffer;
   ObjectiveCObject blit;
+  ObjectiveCObject compute;
   struct MtlPending *pending;
   struct MtlRetained *retained;
   struct MtlBuffer *temp_buffers;
@@ -307,6 +333,8 @@ typedef struct MtlRetained {
 
 static MtlBuffer *g_buffers = NULL;
 static MtlTexture *g_textures = NULL;
+static MtlLibrary *g_libraries = NULL;
+static MtlComputePipeline *g_compute_pipelines = NULL;
 static MtlQueue *g_queues = NULL;
 
 static MtlBuffer *find_buffer(int64_t handle) {
@@ -328,6 +356,66 @@ static MtlTexture *find_texture(int64_t handle) {
     if ((int64_t)(intptr_t)texture == handle) return texture;
   }
   return NULL;
+}
+
+static MtlLibrary *find_library(int64_t handle) {
+  for (MtlLibrary *library = g_libraries; library; library = library->next) {
+    if ((int64_t)(intptr_t)library == handle) return library;
+  }
+  return NULL;
+}
+
+static MtlComputePipeline *find_compute_pipeline(int64_t handle) {
+  for (
+    MtlComputePipeline *pipeline = g_compute_pipelines;
+    pipeline;
+    pipeline = pipeline->next
+  ) {
+    if ((int64_t)(intptr_t)pipeline == handle) return pipeline;
+  }
+  return NULL;
+}
+
+static char *copy_error_description(ObjectiveCObject error) {
+  if (!error) return NULL;
+  ObjectiveCObject description = msg0(error, "localizedDescription");
+  if (!description) return NULL;
+  const char *utf8 = ((MsgSendPointer0)g_msg_send)(
+    description,
+    sel("UTF8String")
+  );
+  if (!utf8) return NULL;
+  return strdup(utf8);
+}
+
+static ObjectiveCObject string_from_bytes(
+  const uint8_t *bytes,
+  NSUInteger length
+) {
+  ObjectiveCObject string_class = g_object_class("NSString");
+  if (!string_class) return NULL;
+  typedef ObjectiveCObject (*MsgSendInitBytes)(
+    ObjectiveCObject,
+    Selector,
+    const void *,
+    NSUInteger,
+    NSUInteger
+  );
+  ObjectiveCObject string = msg0(string_class, "alloc");
+  if (!string) return NULL;
+  string = ((MsgSendInitBytes)g_msg_send)(
+    string,
+    sel("initWithBytes:length:encoding:"),
+    bytes,
+    length,
+    4UL
+  );
+  if (!string) return NULL;
+  return string;
+}
+
+static void release_string(ObjectiveCObject string) {
+  if (string) msg_void0(string, "release");
 }
 
 static ObjectiveCObject buffer_object(int64_t handle) {
@@ -402,9 +490,15 @@ void mwg_mtl_queue_destroy(int64_t handle) {
   if (!record) return;
   if (record->command_buffer || record->pending) {
     mwg_mtl_queue_wait(handle);
-  } else if (record->blit) {
-    msg_void0(record->blit, "endEncoding");
-    record->blit = NULL;
+  } else {
+    if (record->blit) {
+      msg_void0(record->blit, "endEncoding");
+      record->blit = NULL;
+    }
+    if (record->compute) {
+      msg_void0(record->compute, "endEncoding");
+      record->compute = NULL;
+    }
   }
   if (record->queue) msg_void0(record->queue, "release");
   record->live = 0;
@@ -525,12 +619,32 @@ int32_t mwg_mtl_command_begin(int64_t queue_handle) {
   return 1;
 }
 
+static void end_blit(MtlQueue *queue) {
+  if (queue->blit) {
+    msg_void0(queue->blit, "endEncoding");
+    queue->blit = NULL;
+  }
+}
+
+static void end_compute(MtlQueue *queue) {
+  if (queue->compute) {
+    msg_void0(queue->compute, "endEncoding");
+    queue->compute = NULL;
+  }
+}
+
+static void end_encoders(MtlQueue *queue) {
+  end_blit(queue);
+  end_compute(queue);
+}
+
 static ObjectiveCObject ensure_blit(int64_t queue_handle) {
   MtlQueue *queue = find_queue(queue_handle);
   if (!queue || !queue->command_buffer) {
     mtl_error("metal: no command buffer is open");
     return NULL;
   }
+  end_compute(queue);
   if (!queue->blit) {
     queue->blit = msg0(queue->command_buffer, "blitCommandEncoder");
     if (!queue->blit) {
@@ -538,6 +652,22 @@ static ObjectiveCObject ensure_blit(int64_t queue_handle) {
     }
   }
   return queue->blit;
+}
+
+static ObjectiveCObject ensure_compute(int64_t queue_handle) {
+  MtlQueue *queue = find_queue(queue_handle);
+  if (!queue || !queue->command_buffer) {
+    mtl_error("metal: no command buffer is open");
+    return NULL;
+  }
+  end_blit(queue);
+  if (!queue->compute) {
+    queue->compute = msg0(queue->command_buffer, "computeCommandEncoder");
+    if (!queue->compute) {
+      mtl_error("metal: failed to create a compute encoder");
+    }
+  }
+  return queue->compute;
 }
 
 static void release_retained(MtlQueue *queue) {
@@ -826,6 +956,214 @@ int32_t mwg_mtl_blit_clear_texture(
   );
 }
 
+int64_t mwg_mtl_library_create(
+  int64_t device_handle,
+  const uint8_t *source,
+  NSUInteger length
+) {
+  if (!device_handle || !source || !mtl_init()) return 0;
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  ObjectiveCObject source_string = string_from_bytes(source, length);
+  if (!source_string) {
+    mtl_error("metal: failed to create the shader source string");
+    return 0;
+  }
+  ObjectiveCObject error = NULL;
+  typedef ObjectiveCObject (*MsgSendNewLibrary)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    ObjectiveCObject,
+    ObjectiveCObject *
+  );
+  ObjectiveCObject object = ((MsgSendNewLibrary)g_msg_send)(
+    device,
+    sel("newLibraryWithSource:options:error:"),
+    source_string,
+    NULL,
+    &error
+  );
+  release_string(source_string);
+  if (!object) {
+    char *description = copy_error_description(error);
+    if (description) {
+      mtl_error(description);
+      free(description);
+    } else {
+      mtl_error("metal: failed to compile the shader library");
+    }
+    return 0;
+  }
+  MtlLibrary *record = calloc(1, sizeof(MtlLibrary));
+  if (!record) {
+    msg_void0(object, "release");
+    mtl_error("metal: out of host memory for the library record");
+    return 0;
+  }
+  record->object = object;
+  record->live = 1;
+  record->next = g_libraries;
+  g_libraries = record;
+  return (int64_t)(intptr_t)record;
+}
+
+void mwg_mtl_library_destroy(int64_t handle) {
+  MtlLibrary *record = find_library(handle);
+  if (!record || !record->live) return;
+  msg_void0(record->object, "release");
+  record->live = 0;
+}
+
+int64_t mwg_mtl_compute_pipeline_create(
+  int64_t device_handle,
+  int64_t library_handle,
+  const uint8_t *entry,
+  NSUInteger length
+) {
+  if (!device_handle || !entry || !mtl_init()) return 0;
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  MtlLibrary *library = find_library(library_handle);
+  if (!library || !library->live) {
+    mtl_error("metal: compute pipeline library is not live");
+    return 0;
+  }
+  ObjectiveCObject entry_string = string_from_bytes(entry, length);
+  if (!entry_string) {
+    mtl_error("metal: failed to create the compute entry string");
+    return 0;
+  }
+  ObjectiveCObject function = ((MsgSendSetObject1)g_msg_send)(
+    library->object,
+    sel("newFunctionWithName:"),
+    entry_string
+  );
+  release_string(entry_string);
+  if (!function) {
+    mtl_error("metal: the compute entry point was not found");
+    return 0;
+  }
+  ObjectiveCObject error = NULL;
+  typedef ObjectiveCObject (*MsgSendNewPipeline)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    ObjectiveCObject *
+  );
+  ObjectiveCObject object = ((MsgSendNewPipeline)g_msg_send)(
+    device,
+    sel("newComputePipelineStateWithFunction:error:"),
+    function,
+    &error
+  );
+  msg_void0(function, "release");
+  if (!object) {
+    char *description = copy_error_description(error);
+    if (description) {
+      mtl_error(description);
+      free(description);
+    } else {
+      mtl_error("metal: failed to create the compute pipeline");
+    }
+    return 0;
+  }
+  MtlComputePipeline *record = calloc(1, sizeof(MtlComputePipeline));
+  if (!record) {
+    msg_void0(object, "release");
+    mtl_error("metal: out of host memory for the compute pipeline record");
+    return 0;
+  }
+  record->object = object;
+  record->live = 1;
+  record->next = g_compute_pipelines;
+  g_compute_pipelines = record;
+  return (int64_t)(intptr_t)record;
+}
+
+void mwg_mtl_compute_pipeline_destroy(int64_t handle) {
+  MtlComputePipeline *record = find_compute_pipeline(handle);
+  if (!record || !record->live) return;
+  msg_void0(record->object, "release");
+  record->live = 0;
+}
+
+int32_t mwg_mtl_compute_begin(int64_t queue_handle) {
+  MtlQueue *queue = find_queue(queue_handle);
+  if (!queue || !queue->live) {
+    mtl_error("metal: the command queue is not live");
+    return 0;
+  }
+  return ensure_compute(queue_handle) ? 1 : 0;
+}
+
+int32_t mwg_mtl_compute_set_pipeline(
+  int64_t queue_handle,
+  int64_t pipeline_handle
+) {
+  ObjectiveCObject compute = ensure_compute(queue_handle);
+  MtlComputePipeline *pipeline = find_compute_pipeline(pipeline_handle);
+  if (!compute || !pipeline || !pipeline->live) {
+    mtl_error("metal: compute pipeline is not live");
+    return 0;
+  }
+  ((MsgSendSetObject1)g_msg_send)(
+    compute,
+    sel("setComputePipelineState:"),
+    pipeline->object
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_compute_set_buffer(
+  int64_t queue_handle,
+  int64_t buffer_handle,
+  NSUInteger offset,
+  NSUInteger index
+) {
+  ObjectiveCObject compute = ensure_compute(queue_handle);
+  ObjectiveCObject buffer = buffer_object(buffer_handle);
+  if (!compute || !buffer) return 0;
+  ((MsgSendVoidBuffer)g_msg_send)(
+    compute,
+    sel("setBuffer:offset:atIndex:"),
+    buffer,
+    offset,
+    index
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_compute_dispatch(
+  int64_t queue_handle,
+  NSUInteger groups_x,
+  NSUInteger groups_y,
+  NSUInteger groups_z,
+  NSUInteger threads_x,
+  NSUInteger threads_y,
+  NSUInteger threads_z
+) {
+  ObjectiveCObject compute = ensure_compute(queue_handle);
+  if (!compute) return 0;
+  MTLSize groups = { groups_x, groups_y, groups_z };
+  MTLSize threads = { threads_x, threads_y, threads_z };
+  ((MsgSendVoidSizes)g_msg_send)(
+    compute,
+    sel("dispatchThreadgroups:threadsPerThreadgroup:"),
+    groups,
+    threads
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_compute_end(int64_t queue_handle) {
+  MtlQueue *queue = find_queue(queue_handle);
+  if (!queue || !queue->live) {
+    mtl_error("metal: the command queue is not live");
+    return 0;
+  }
+  end_compute(queue);
+  return 1;
+}
+
 int32_t mwg_mtl_clear_texture_render(
   int64_t queue_handle,
   int64_t texture_handle,
@@ -842,6 +1180,7 @@ int32_t mwg_mtl_clear_texture_render(
     mtl_error("metal: no command buffer or texture for a render clear");
     return 0;
   }
+  end_encoders(queue);
   ObjectiveCObject descriptor_class = g_object_class("MTLRenderPassDescriptor");
   if (!descriptor_class) {
     mtl_error("metal: MTLRenderPassDescriptor is unavailable");
@@ -905,10 +1244,7 @@ int32_t mwg_mtl_command_end(int64_t queue_handle) {
     mtl_error("metal: no command buffer is open");
     return 0;
   }
-  if (queue->blit) {
-    msg_void0(queue->blit, "endEncoding");
-    queue->blit = NULL;
-  }
+  end_encoders(queue);
   ObjectiveCObject buffer = queue->command_buffer;
   queue->command_buffer = NULL;
   msg_void0(buffer, "commit");
@@ -932,10 +1268,7 @@ int32_t mwg_mtl_command_end(int64_t queue_handle) {
 int32_t mwg_mtl_command_abort(int64_t queue_handle) {
   MtlQueue *queue = find_queue(queue_handle);
   if (!queue) return 0;
-  if (queue->blit) {
-    msg_void0(queue->blit, "endEncoding");
-    queue->blit = NULL;
-  }
+  end_encoders(queue);
   if (queue->command_buffer) {
     msg_void0(queue->command_buffer, "release");
     queue->command_buffer = NULL;
@@ -1238,6 +1571,25 @@ int32_t mwg_mtl_blit_clear_texture(int64_t q, int64_t t, unsigned long m, unsign
 int32_t mwg_mtl_clear_texture_render(int64_t q, int64_t t, double r, double g, double b, double a, unsigned long m, unsigned long s) {
   (void)q; (void)t; (void)r; (void)g; (void)b; (void)a; (void)m; (void)s; return 0;
 }
+int64_t mwg_mtl_library_create(int64_t d, const uint8_t *s, unsigned long l) {
+  (void)d; (void)s; (void)l; return 0;
+}
+void mwg_mtl_library_destroy(int64_t handle) { (void)handle; }
+int64_t mwg_mtl_compute_pipeline_create(int64_t d, int64_t lib, const uint8_t *e, unsigned long l) {
+  (void)d; (void)lib; (void)e; (void)l; return 0;
+}
+void mwg_mtl_compute_pipeline_destroy(int64_t handle) { (void)handle; }
+int32_t mwg_mtl_compute_begin(int64_t q) { (void)q; return 0; }
+int32_t mwg_mtl_compute_set_pipeline(int64_t q, int64_t p) {
+  (void)q; (void)p; return 0;
+}
+int32_t mwg_mtl_compute_set_buffer(int64_t q, int64_t b, unsigned long o, unsigned long i) {
+  (void)q; (void)b; (void)o; (void)i; return 0;
+}
+int32_t mwg_mtl_compute_dispatch(int64_t q, unsigned long gx, unsigned long gy, unsigned long gz, unsigned long tx, unsigned long ty, unsigned long tz) {
+  (void)q; (void)gx; (void)gy; (void)gz; (void)tx; (void)ty; (void)tz; return 0;
+}
+int32_t mwg_mtl_compute_end(int64_t q) { (void)q; return 0; }
 int32_t mwg_mtl_command_end(int64_t q) { (void)q; return 0; }
 int32_t mwg_mtl_command_abort(int64_t q) { (void)q; return 0; }
 int32_t mwg_mtl_queue_wait(int64_t q) { (void)q; return 0; }

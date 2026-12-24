@@ -26,6 +26,22 @@ pub struct ViewRecord {
 }
 
 ///|
+/// A shader module translated to MSL and compiled into a Metal library.
+pub struct ShaderRecord {
+  library : Int64
+  entry_names : Map[String, String]
+  workgroup_sizes : Map[String, Array[Int32]]
+  messages : Array[@types.CompilationMessage]
+}
+
+///|
+/// A compute pipeline and the threadgroup size reflected from its entry point.
+pub struct ComputePipelineRecord {
+  handle : Int64
+  workgroup_size : Array[Int32]
+}
+
+///|
 /// The Metal backend. The device and command queue stay in the bridge; this
 /// record holds only the metadata the WebGPU layer needs.
 pub struct Backend {
@@ -35,6 +51,11 @@ pub struct Backend {
   buffers : Map[UInt64, BufferRecord]
   textures : Map[UInt64, TextureRecord]
   views : Map[UInt64, ViewRecord]
+  shaders : Map[UInt64, ShaderRecord]
+  bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
+  bind_groups : Map[UInt64, @types.BindGroupDescriptor]
+  pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
+  compute_pipelines : Map[UInt64, ComputePipelineRecord]
   mut next_id : UInt64
 }
 
@@ -56,6 +77,11 @@ pub fn open() -> Backend {
       buffers: Map([]),
       textures: Map([]),
       views: Map([]),
+      shaders: Map([]),
+      bind_group_layouts: Map([]),
+      bind_groups: Map([]),
+      pipeline_layouts: Map([]),
+      compute_pipelines: Map([]),
       next_id: 1UL,
     }
   }
@@ -74,6 +100,11 @@ pub fn open() -> Backend {
       buffers: Map([]),
       textures: Map([]),
       views: Map([]),
+      shaders: Map([]),
+      bind_group_layouts: Map([]),
+      bind_groups: Map([]),
+      pipeline_layouts: Map([]),
+      compute_pipelines: Map([]),
       next_id: 1UL,
     }
   }
@@ -84,6 +115,11 @@ pub fn open() -> Backend {
     buffers: Map([]),
     textures: Map([]),
     views: Map([]),
+    shaders: Map([]),
+    bind_group_layouts: Map([]),
+    bind_groups: Map([]),
+    pipeline_layouts: Map([]),
+    compute_pipelines: Map([]),
     next_id: 1UL,
   }
 }
@@ -109,6 +145,16 @@ pub fn Backend::reason(self : Backend) -> String {
 pub fn Backend::close(self : Backend) -> Unit {
   if self.queue != 0L {
     mtl_queue_wait(self.queue) |> ignore
+  }
+  for _, pipeline in self.compute_pipelines {
+    if pipeline.handle != 0L {
+      mtl_compute_pipeline_destroy(pipeline.handle)
+    }
+  }
+  for _, shader in self.shaders {
+    if shader.library != 0L {
+      mtl_library_destroy(shader.library)
+    }
   }
   for _, buffer in self.buffers {
     if !buffer.destroyed && buffer.handle != 0L {
@@ -408,37 +454,200 @@ pub impl @hal.Hal for Backend with fn create_sampler(self, _descriptor) -> @type
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_shader_module(self, _descriptor) -> @types.ShaderModuleId raise @hal.HalError {
-  self.require_available()
-  raise @hal.HalError::unsupported(
-    "metal: shader compilation is not implemented yet",
-  )
+fn msl_entry_name(index : Int32) -> String {
+  "mwg_entry_" + index.to_string()
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn compilation_info(_self, _id) {
-  []
+fn rename_msl_entries(
+  source : String,
+  shader : @moonnaga.Module,
+) -> (String, Map[String, String]) {
+  let entry_names : Map[String, String] = Map([])
+  let mut out = source
+  for index, entry in shader.entry_points {
+    let new_name = msl_entry_name(index)
+    entry_names[entry.name] = new_name
+    for qualifier in ["kernel", "vertex", "fragment"] {
+      let declaration = qualifier + " void " + entry.name + "("
+      if out.contains(declaration) {
+        out = out.replace(
+          old=declaration,
+          new=qualifier + " void " + new_name + "(",
+        )
+      }
+    }
+  }
+  (out, entry_names)
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_bind_group_layout(
-  self,
-  _descriptor,
-) -> @types.BindGroupLayoutId raise @hal.HalError {
-  self.require_available()
-  raise @hal.HalError::unsupported("metal: bind groups are not implemented yet")
+fn Backend::shader_error(
+  self : Backend,
+  id : UInt64,
+  message : String,
+  line_num~ : Int32 = 1,
+  line_pos~ : Int32 = 1,
+) -> @types.ShaderModuleId {
+  self.shaders[id] = {
+    library: 0L,
+    entry_names: Map([]),
+    workgroup_sizes: Map([]),
+    messages: [
+      @types.CompilationMessage::new(
+        message~,
+        kind=@types.CompilationMessageType::Error,
+        line_num~,
+        line_pos~,
+      ),
+    ],
+  }
+  @types.ShaderModuleId::from_raw(id)
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_bind_group(self, _descriptor) -> @types.BindGroupId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> @types.ShaderModuleId raise @hal.HalError {
   self.require_available()
-  raise @hal.HalError::unsupported("metal: bind groups are not implemented yet")
+  let id = self.allocate()
+  match descriptor.code {
+    @types.ShaderSource::SpirV(_) =>
+      return self.shader_error(
+        id, "metal: SPIR-V input is not supported; pass WGSL",
+      )
+    @types.ShaderSource::Wgsl(source) =>
+      match @compile.parse(source) {
+        Err(e) =>
+          return self.shader_error(
+            id,
+            e.message,
+            line_num=e.line,
+            line_pos=e.column,
+          )
+        Ok(shader) =>
+          match
+            @valid.validate(shader, capabilities=@valid.capabilities_default) {
+            Err(e) =>
+              return self.shader_error(id, e.message + " (" + e.subject + ")")
+            Ok(info) => {
+              for variable in shader.global_variables.iter() {
+                match (variable.space, variable.binding) {
+                  (@moonnaga.AddressSpace::Storage(_), Some(binding)) =>
+                    if binding.group != 0 {
+                      return self.shader_error(
+                        id, "metal: only bind group 0 storage buffers are implemented",
+                      )
+                    }
+                  (@moonnaga.AddressSpace::Uniform, Some(binding)) =>
+                    if binding.group != 0 {
+                      return self.shader_error(
+                        id, "metal: only bind group 0 uniform buffers are implemented",
+                      )
+                    }
+                  _ => ()
+                }
+              }
+              let msl = @compile.write_msl(shader, info)
+              let (renamed, entry_names) = rename_msl_entries(msl, shader)
+              let workgroup_sizes : Map[String, Array[Int32]] = Map([])
+              for entry in shader.entry_points {
+                if entry.stage == @moonnaga.ShaderStage::Compute {
+                  workgroup_sizes[entry.name] = entry.workgroup_size
+                }
+              }
+              let source_bytes = @utf8.encode(renamed)
+              let library = mtl_library_create(
+                self.device,
+                source_bytes,
+                source_bytes.length().reinterpret_as_uint().to_uint64(),
+              )
+              if library == 0L {
+                let detail = last_mtl_error()
+                return self.shader_error(
+                  id,
+                  if detail.is_empty() {
+                    "metal: failed to compile the shader library"
+                  } else {
+                    detail
+                  },
+                )
+              }
+              self.shaders[id] = {
+                library,
+                entry_names,
+                workgroup_sizes,
+                messages: [],
+              }
+            }
+          }
+      }
+  }
+  @types.ShaderModuleId::from_raw(id)
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_pipeline_layout(self, _descriptor) -> @types.PipelineLayoutId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn compilation_info(self, id) {
+  match self.shaders.get(id.raw()) {
+    Some(shader) => shader.messages
+    None => []
+  }
+}
+
+///|
+pub impl @hal.Hal for Backend with fn create_bind_group_layout(self, descriptor) -> @types.BindGroupLayoutId raise @hal.HalError {
   self.require_available()
-  raise @hal.HalError::unsupported("metal: pipelines are not implemented yet")
+  for entry in descriptor.entries {
+    match entry.kind {
+      @types.BindingLayout::Buffer(layout) =>
+        if layout.has_dynamic_offset {
+          raise @hal.HalError::unsupported(
+            "metal: dynamic buffer offsets are not implemented yet",
+          )
+        }
+      _ =>
+        raise @hal.HalError::unsupported(
+          "metal: only buffer bindings are implemented yet",
+        )
+    }
+  }
+  let id = self.allocate()
+  self.bind_group_layouts[id] = descriptor
+  @types.BindGroupLayoutId::from_raw(id)
+}
+
+///|
+pub impl @hal.Hal for Backend with fn create_bind_group(self, descriptor) -> @types.BindGroupId raise @hal.HalError {
+  self.require_available()
+  if !self.bind_group_layouts.contains(descriptor.layout.raw()) {
+    raise @hal.HalError::missing(
+      "metal bind group layout \{descriptor.layout.raw()}",
+    )
+  }
+  for entry in descriptor.entries {
+    match entry.resource {
+      @types.BindingResource::Buffer(binding) =>
+        self.buffer(binding.buffer) |> ignore
+      _ =>
+        raise @hal.HalError::unsupported(
+          "metal: only buffer bindings are implemented yet",
+        )
+    }
+  }
+  let id = self.allocate()
+  self.bind_groups[id] = descriptor
+  @types.BindGroupId::from_raw(id)
+}
+
+///|
+pub impl @hal.Hal for Backend with fn create_pipeline_layout(self, descriptor) -> @types.PipelineLayoutId raise @hal.HalError {
+  self.require_available()
+  for layout in descriptor.bind_group_layouts {
+    if !self.bind_group_layouts.contains(layout.raw()) {
+      raise @hal.HalError::missing("metal bind group layout \{layout.raw()}")
+    }
+  }
+  let id = self.allocate()
+  self.pipeline_layouts[id] = descriptor
+  @types.PipelineLayoutId::from_raw(id)
 }
 
 ///|
@@ -450,11 +659,74 @@ pub impl @hal.Hal for Backend with fn create_render_pipeline(self, _descriptor) 
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_compute_pipeline(self, _descriptor) -> @types.ComputePipelineId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_compute_pipeline(self, descriptor) -> @types.ComputePipelineId raise @hal.HalError {
   self.require_available()
-  raise @hal.HalError::unsupported(
-    "metal: compute pipelines are not implemented yet",
+  if !descriptor.constants.is_empty() {
+    raise @hal.HalError::unsupported(
+      "metal: pipeline constant overrides are not implemented yet",
+    )
+  }
+  let shader = match self.shaders.get(descriptor.shader.raw()) {
+    Some(shader) if shader.library != 0L => shader
+    Some(_) =>
+      raise @hal.HalError::failed("metal: shader module has compilation errors")
+    None =>
+      raise @hal.HalError::missing(
+        "metal shader module \{descriptor.shader.raw()}",
+      )
+  }
+  match descriptor.layout {
+    Some(layout_id) => {
+      let layout = match self.pipeline_layouts.get(layout_id.raw()) {
+        Some(layout) => layout
+        None =>
+          raise @hal.HalError::missing(
+            "metal pipeline layout \{layout_id.raw()}",
+          )
+      }
+      if layout.bind_group_layouts.length() > 1 {
+        raise @hal.HalError::unsupported(
+          "metal: compute pipelines with more than one bind group are not implemented yet",
+        )
+      }
+    }
+    None => ()
+  }
+  let entry_name = match shader.entry_names.get(descriptor.entry_point) {
+    Some(name) => name
+    None =>
+      raise @hal.HalError::missing(
+        "metal compute entry point \{descriptor.entry_point}",
+      )
+  }
+  let entry_bytes = @utf8.encode(entry_name)
+  let handle = mtl_compute_pipeline_create(
+    self.device,
+    shader.library,
+    entry_bytes,
+    entry_bytes.length().reinterpret_as_uint().to_uint64(),
   )
+  if handle == 0L {
+    let detail = last_mtl_error()
+    raise @hal.HalError::failed(
+      if detail.is_empty() {
+        "metal: failed to create the compute pipeline"
+      } else {
+        detail
+      },
+    )
+  }
+  let id = self.allocate()
+  let workgroup_size = match
+    shader.workgroup_sizes.get(descriptor.entry_point) {
+    Some(size) if size.length() == 3 => size
+    _ =>
+      raise @hal.HalError::failed(
+        "metal: compute entry point has no workgroup size",
+      )
+  }
+  self.compute_pipelines[id] = { handle, workgroup_size, }
+  @types.ComputePipelineId::from_raw(id)
 }
 
 ///|
@@ -662,6 +934,7 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
           raise @hal.HalError::failed(last_mtl_error())
         }
       }
+      @types.Command::ComputePass(pass) => self.submit_compute_pass(pass)
       _ =>
         raise @hal.HalError::unsupported(
           "metal: this command is not implemented yet",
@@ -669,6 +942,115 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
     }
   }
   if mtl_command_end(self.queue) == 0 {
+    raise @hal.HalError::failed(last_mtl_error())
+  }
+}
+
+///|
+fn Backend::submit_compute_pass(
+  self : Backend,
+  pass : @types.ComputePassCommand,
+) -> Unit raise @hal.HalError {
+  if pass.timestamp_writes is Some(_) {
+    raise @hal.HalError::unsupported(
+      "metal: compute timestamp writes are not implemented yet",
+    )
+  }
+  if mtl_compute_begin(self.queue) == 0 {
+    raise @hal.HalError::failed(last_mtl_error())
+  }
+  let mut pipeline : ComputePipelineRecord? = None
+  for command in pass.commands {
+    match command {
+      @types.ComputeCommand::SetPipeline(id) => {
+        let record = match self.compute_pipelines.get(id.raw()) {
+          Some(record) => record
+          None =>
+            raise @hal.HalError::missing("metal compute pipeline \{id.raw()}")
+        }
+        if mtl_compute_set_pipeline(self.queue, record.handle) == 0 {
+          raise @hal.HalError::failed(last_mtl_error())
+        }
+        pipeline = Some(record)
+      }
+      @types.ComputeCommand::SetBindGroup(group) => {
+        if group.index != 0 {
+          raise @hal.HalError::unsupported(
+            "metal: only bind group 0 is implemented yet",
+          )
+        }
+        if !group.dynamic_offsets.is_empty() {
+          raise @hal.HalError::unsupported(
+            "metal: dynamic buffer offsets are not implemented yet",
+          )
+        }
+        let bind_group = match self.bind_groups.get(group.group.raw()) {
+          Some(bind_group) => bind_group
+          None =>
+            raise @hal.HalError::missing(
+              "metal bind group \{group.group.raw()}",
+            )
+        }
+        for entry in bind_group.entries {
+          match entry.resource {
+            @types.BindingResource::Buffer(binding) => {
+              let buffer = self.buffer(binding.buffer)
+              if mtl_compute_set_buffer(
+                  self.queue,
+                  buffer.handle,
+                  binding.offset.reinterpret_as_uint().to_uint64(),
+                  entry.binding.reinterpret_as_uint().to_uint64(),
+                ) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+            }
+            _ =>
+              raise @hal.HalError::unsupported(
+                "metal: only buffer bindings are implemented yet",
+              )
+          }
+        }
+      }
+      @types.ComputeCommand::DispatchWorkgroups(arguments) => {
+        let current = match pipeline {
+          Some(record) => record
+          None =>
+            raise @hal.HalError::failed(
+              "metal: dispatch without a compute pipeline",
+            )
+        }
+        if mtl_compute_dispatch(
+            self.queue,
+            arguments.x.reinterpret_as_uint().to_uint64(),
+            arguments.y.reinterpret_as_uint().to_uint64(),
+            arguments.z.reinterpret_as_uint().to_uint64(),
+            current.workgroup_size[0].reinterpret_as_uint().to_uint64(),
+            current.workgroup_size[1].reinterpret_as_uint().to_uint64(),
+            current.workgroup_size[2].reinterpret_as_uint().to_uint64(),
+          ) ==
+          0 {
+          raise @hal.HalError::failed(last_mtl_error())
+        }
+      }
+      @types.ComputeCommand::InsertDebugMarker(_)
+      | @types.ComputeCommand::PushDebugGroup(_)
+      | @types.ComputeCommand::PopDebugGroup => ()
+      @types.ComputeCommand::SetImmediates(_) =>
+        raise @hal.HalError::unsupported(
+          "metal: compute immediates are not implemented yet",
+        )
+      @types.ComputeCommand::DispatchWorkgroupsIndirect(_) =>
+        raise @hal.HalError::unsupported(
+          "metal: indirect compute dispatch is not implemented yet",
+        )
+      @types.ComputeCommand::WriteTimestamp(_) =>
+        raise @hal.HalError::unsupported(
+          "metal: compute timestamp writes are not implemented yet",
+        )
+    }
+  }
+  if mtl_compute_end(self.queue) == 0 {
     raise @hal.HalError::failed(last_mtl_error())
   }
 }

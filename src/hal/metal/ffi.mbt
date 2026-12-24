@@ -304,6 +304,145 @@ fn mtl_blit_copy_texture_to_texture(
 
 ///|
 #cfg(target="native")
+#borrow(source)
+extern "C" fn mtl_library_create(
+  device : Int64,
+  source : Bytes,
+  length : UInt64,
+) -> Int64 = "mwg_mtl_library_create"
+
+///|
+#cfg(not(target="native"))
+fn mtl_library_create(
+  _device : Int64,
+  _source : Bytes,
+  _length : UInt64,
+) -> Int64 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_library_destroy(library : Int64) = "mwg_mtl_library_destroy"
+
+///|
+#cfg(not(target="native"))
+fn mtl_library_destroy(_library : Int64) -> Unit {
+
+}
+
+///|
+#cfg(target="native")
+#borrow(entry)
+extern "C" fn mtl_compute_pipeline_create(
+  device : Int64,
+  library : Int64,
+  entry : Bytes,
+  length : UInt64,
+) -> Int64 = "mwg_mtl_compute_pipeline_create"
+
+///|
+#cfg(not(target="native"))
+fn mtl_compute_pipeline_create(
+  _device : Int64,
+  _library : Int64,
+  _entry : Bytes,
+  _length : UInt64,
+) -> Int64 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_compute_pipeline_destroy(pipeline : Int64) = "mwg_mtl_compute_pipeline_destroy"
+
+///|
+#cfg(not(target="native"))
+fn mtl_compute_pipeline_destroy(_pipeline : Int64) -> Unit {
+
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_compute_begin(queue : Int64) -> Int32 = "mwg_mtl_compute_begin"
+
+///|
+#cfg(not(target="native"))
+fn mtl_compute_begin(_queue : Int64) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_compute_set_pipeline(
+  queue : Int64,
+  pipeline : Int64,
+) -> Int32 = "mwg_mtl_compute_set_pipeline"
+
+///|
+#cfg(not(target="native"))
+fn mtl_compute_set_pipeline(_queue : Int64, _pipeline : Int64) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_compute_set_buffer(
+  queue : Int64,
+  buffer : Int64,
+  offset : UInt64,
+  index : UInt64,
+) -> Int32 = "mwg_mtl_compute_set_buffer"
+
+///|
+#cfg(not(target="native"))
+fn mtl_compute_set_buffer(
+  _queue : Int64,
+  _buffer : Int64,
+  _offset : UInt64,
+  _index : UInt64,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_compute_dispatch(
+  queue : Int64,
+  groups_x : UInt64,
+  groups_y : UInt64,
+  groups_z : UInt64,
+  threads_x : UInt64,
+  threads_y : UInt64,
+  threads_z : UInt64,
+) -> Int32 = "mwg_mtl_compute_dispatch"
+
+///|
+#cfg(not(target="native"))
+fn mtl_compute_dispatch(
+  _queue : Int64,
+  _groups_x : UInt64,
+  _groups_y : UInt64,
+  _groups_z : UInt64,
+  _threads_x : UInt64,
+  _threads_y : UInt64,
+  _threads_z : UInt64,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_compute_end(queue : Int64) -> Int32 = "mwg_mtl_compute_end"
+
+///|
+#cfg(not(target="native"))
+fn mtl_compute_end(_queue : Int64) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
 extern "C" fn mtl_blit_clear_texture(
   queue : Int64,
   texture : Int64,

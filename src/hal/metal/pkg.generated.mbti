@@ -19,6 +19,11 @@ pub struct Backend {
   buffers : Map[UInt64, BufferRecord]
   textures : Map[UInt64, TextureRecord]
   views : Map[UInt64, ViewRecord]
+  shaders : Map[UInt64, ShaderRecord]
+  bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
+  bind_groups : Map[UInt64, @types.BindGroupDescriptor]
+  pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
+  compute_pipelines : Map[UInt64, ComputePipelineRecord]
   mut next_id : UInt64
 }
 pub fn Backend::available(Self) -> Bool
@@ -30,6 +35,18 @@ pub struct BufferRecord {
   handle : Int64
   descriptor : @types.BufferDescriptor
   mut destroyed : Bool
+}
+
+pub struct ComputePipelineRecord {
+  handle : Int64
+  workgroup_size : Array[Int32]
+}
+
+pub struct ShaderRecord {
+  library : Int64
+  entry_names : Map[String, String]
+  workgroup_sizes : Map[String, Array[Int32]]
+  messages : Array[@types.CompilationMessage]
 }
 
 pub struct TextureRecord {
