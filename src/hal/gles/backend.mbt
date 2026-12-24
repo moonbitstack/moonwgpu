@@ -597,6 +597,16 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
 }
 
 ///|
+pub impl @hal.Hal for Backend with fn wait(self) -> Unit raise @hal.HalError {
+  if !self.available() {
+    raise @hal.HalError::unsupported(self.reason_str)
+  }
+  if gl_finish(self.context) == 0 {
+    raise @hal.HalError::failed("gles: glFinish failed")
+  }
+}
+
+///|
 /// Every texel of one mip level, packed row by row.
 pub fn Backend::texture_bytes(
   self : Backend,
@@ -664,6 +674,7 @@ pub extend Backend with @hal.Hal::{
   create_external_texture,
   destroy_external_texture,
   submit,
+  wait,
   read_texture,
   write_texture,
 }

@@ -64,12 +64,11 @@ pub fn Queue::copy_external_image_to_texture(
 /// Wait until everything submitted so far has finished.
 ///
 /// The specification returns a promise here because a real device works later.
-/// The device timeline of this library runs in the caller's thread, so every
-/// submission is already complete when `submit` returns, and this call only
-/// reports that.
+/// This library keeps that wait explicit: synchronous backends return at once
+/// and asynchronous backends block until their submitted work has completed.
 /// https://www.w3.org/TR/webgpu/#dom-gpuqueue-onsubmittedworkdone
-pub fn Queue::on_submitted_work_done(self : Queue) -> Unit {
-  ignore(self)
+pub fn Queue::on_submitted_work_done(self : Queue) -> Unit raise @core.Refused {
+  self.device.hub.wait()
 }
 
 ///|

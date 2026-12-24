@@ -29,6 +29,7 @@ pub extend Backend with @hal.Hal::{
   destroy_external_texture,
   compilation_info,
   submit,
+  wait,
   read_texture,
   write_texture,
 }

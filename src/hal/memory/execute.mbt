@@ -240,3 +240,8 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
   }
   self.submitted.push(commands.copy())
 }
+
+///|
+pub impl @hal.Hal for Backend with fn wait(_self) -> Unit raise @hal.HalError {
+  ()
+}

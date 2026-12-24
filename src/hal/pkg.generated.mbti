@@ -55,6 +55,7 @@ pub(open) trait Hal {
   fn create_external_texture(Self, @types.ExternalTextureDescriptor) -> @types.ExternalTextureId raise HalError
   fn destroy_external_texture(Self, @types.ExternalTextureId) -> Unit
   fn submit(Self, Array[@types.Command]) -> Unit raise HalError
+  fn wait(Self) -> Unit raise HalError
   fn read_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32) -> Bytes raise HalError
   fn write_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32, Bytes) -> Unit raise HalError
 }

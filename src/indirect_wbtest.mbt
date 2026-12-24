@@ -321,3 +321,17 @@ test "waiting on submitted work returns at once" {
   device.queue().on_submitted_work_done()
   assert_eq(device.queue().label(), "")
 }
+
+///|
+test "waiting on submitted work propagates a backend failure" {
+  let backend = @memory.Backend::new()
+  let device = Instance::new(backend~).request_adapter().request_device()
+  device.destroy()
+  try {
+    device.queue().on_submitted_work_done()
+    fail("a destroyed device must refuse waiting")
+  } catch {
+    @core.Refused::DeviceLost(_) => ()
+    _ => fail("wrong refusal")
+  }
+}

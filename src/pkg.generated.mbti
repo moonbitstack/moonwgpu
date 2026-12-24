@@ -248,7 +248,7 @@ pub struct Queue {
 }
 pub fn Queue::copy_external_image_to_texture(Self, source~ : @types.CopyExternalImageSourceInfo, destination~ : @types.CopyExternalImageDestInfo, copy_size~ : @types.Extent3d) -> Unit raise @core.Refused
 pub fn Queue::label(Self) -> String
-pub fn Queue::on_submitted_work_done(Self) -> Unit
+pub fn Queue::on_submitted_work_done(Self) -> Unit raise @core.Refused
 pub fn Queue::submit(Self, command_buffers~ : Array[CommandBuffer]) -> Unit raise @core.Refused
 pub fn Queue::write_buffer(Self, buffer~ : Buffer, offset~ : Int32, data~ : Bytes) -> Unit raise @core.Refused
 pub fn Queue::write_texture(Self, destination~ : @types.TexelCopyTextureInfo, data~ : Bytes, layout? : @types.TexelCopyBufferLayout) -> Unit raise @core.Refused

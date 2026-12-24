@@ -99,6 +99,10 @@ pub(open) trait Hal {
   /// layer above has already refused a command buffer that outlives one.
   fn submit(Self, Array[@types.Command]) -> Unit raise HalError
   ///|
+  /// Wait until every submission made before this call has completed. A
+  /// backend whose submissions are synchronous returns immediately.
+  fn wait(Self) -> Unit raise HalError
+  ///|
   /// Copy the texels of one subresource into `data`, row by row, with no
   /// padding between rows. Used by the read-back path.
   fn read_texture(

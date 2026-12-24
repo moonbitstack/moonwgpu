@@ -452,6 +452,7 @@ pub extend Backend with @hal.Hal::{
   create_external_texture,
   destroy_external_texture,
   submit,
+  wait,
   read_texture,
   write_texture,
 }

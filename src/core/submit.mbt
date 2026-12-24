@@ -789,3 +789,12 @@ pub fn Hub::submit(
     error => raise self.report(Refused::from_hal(error))
   }
 }
+
+///|
+/// Wait for every submission the device has made so far.
+pub fn Hub::wait(self : Hub) -> Unit raise Refused {
+  self.ensure_alive()
+  self.backend.wait() catch {
+    error => raise self.report(Refused::from_hal(error))
+  }
+}

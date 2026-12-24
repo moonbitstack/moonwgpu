@@ -158,6 +158,11 @@ pub impl Hal for Unbound with fn submit(self, _commands) -> Unit raise HalError 
 }
 
 ///|
+pub impl Hal for Unbound with fn wait(self) -> Unit raise HalError {
+  raise HalError::unsupported(self.reason())
+}
+
+///|
 pub impl Hal for Unbound with fn read_texture(
   self,
   _id,
@@ -206,6 +211,7 @@ pub extend Unbound with Hal::{
   create_external_texture,
   destroy_external_texture,
   submit,
+  wait,
   read_texture,
   write_texture,
 }
