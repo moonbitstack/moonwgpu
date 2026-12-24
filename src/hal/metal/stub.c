@@ -64,6 +64,22 @@ typedef struct {
   double alpha;
 } MTLClearColor;
 
+typedef struct {
+  NSUInteger x;
+  NSUInteger y;
+  NSUInteger width;
+  NSUInteger height;
+} MTLScissorRect;
+
+typedef struct {
+  double originX;
+  double originY;
+  double width;
+  double height;
+  double znear;
+  double zfar;
+} MTLViewport;
+
 typedef ObjectiveCObject (*MsgSendObject0)(ObjectiveCObject, Selector);
 typedef ObjectiveCObject (*MsgSendObject2U)(
   ObjectiveCObject,
@@ -210,6 +226,105 @@ typedef void (*MsgSendVoidRegionBytes)(
   NSUInteger
 );
 
+typedef void (*MsgSendVoidU0)(ObjectiveCObject, Selector, NSUInteger);
+typedef void (*MsgSendVoidBool)(ObjectiveCObject, Selector, BOOL);
+typedef void (*MsgSendVoidDouble)(ObjectiveCObject, Selector, double);
+typedef void (*MsgSendVoidFloat)(ObjectiveCObject, Selector, float);
+typedef void (*MsgSendVoidUInt2)(
+  ObjectiveCObject,
+  Selector,
+  NSUInteger,
+  NSUInteger
+);
+typedef void (*MsgSendVoidUInt3)(
+  ObjectiveCObject,
+  Selector,
+  NSUInteger,
+  NSUInteger,
+  NSUInteger
+);
+typedef void (*MsgSendVoidUInt4)(
+  ObjectiveCObject,
+  Selector,
+  NSUInteger,
+  NSUInteger,
+  NSUInteger,
+  NSUInteger
+);
+typedef void (*MsgSendVoidObjectUInt2)(
+  ObjectiveCObject,
+  Selector,
+  ObjectiveCObject,
+  NSUInteger,
+  NSUInteger
+);
+typedef void (*MsgSendVoidObjectU0)(
+  ObjectiveCObject,
+  Selector,
+  ObjectiveCObject,
+  NSUInteger
+);
+typedef void (*MsgSendVoidViewport)(ObjectiveCObject, Selector, MTLViewport);
+typedef void (*MsgSendVoidScissor)(ObjectiveCObject, Selector, MTLScissorRect);
+typedef void (*MsgSendVoidBlendColor)(
+  ObjectiveCObject,
+  Selector,
+  float,
+  float,
+  float,
+  float
+);
+typedef void (*MsgSendVoidDepthBias)(
+  ObjectiveCObject,
+  Selector,
+  float,
+  float,
+  float
+);
+typedef void (*MsgSendVoidDraw)(
+  ObjectiveCObject,
+  Selector,
+  NSUInteger,
+  NSUInteger,
+  NSUInteger,
+  NSUInteger,
+  NSUInteger
+);
+typedef void (*MsgSendVoidDrawIndexed)(
+  ObjectiveCObject,
+  Selector,
+  NSUInteger,
+  NSUInteger,
+  NSUInteger,
+  ObjectiveCObject,
+  NSUInteger,
+  NSUInteger,
+  NSInteger,
+  NSUInteger
+);
+typedef void (*MsgSendVoidDrawIndirect)(
+  ObjectiveCObject,
+  Selector,
+  NSUInteger,
+  ObjectiveCObject,
+  NSUInteger
+);
+typedef void (*MsgSendVoidDrawIndexedIndirect)(
+  ObjectiveCObject,
+  Selector,
+  NSUInteger,
+  NSUInteger,
+  ObjectiveCObject,
+  NSUInteger,
+  ObjectiveCObject,
+  NSUInteger
+);
+typedef ObjectiveCObject (*MsgSendSubscript)(
+  ObjectiveCObject,
+  Selector,
+  NSUInteger
+);
+
 typedef void (*SetImageBytes)(
   ObjectiveCObject,
   Selector,
@@ -307,12 +422,37 @@ typedef struct MtlComputePipeline {
   int live;
 } MtlComputePipeline;
 
+typedef struct MtlSampler {
+  ObjectiveCObject object;
+  struct MtlSampler *next;
+  int live;
+} MtlSampler;
+
+typedef struct MtlRenderPipeline {
+  ObjectiveCObject object;
+  ObjectiveCObject depth_stencil;
+  NSUInteger primitive_type;
+  NSUInteger front_face;
+  NSUInteger cull_mode;
+  NSUInteger unclipped_depth;
+  struct MtlRenderPipeline *next;
+  int live;
+} MtlRenderPipeline;
+
+typedef struct MtlRenderPass {
+  ObjectiveCObject descriptor;
+  struct MtlRenderPass *next;
+  int live;
+} MtlRenderPass;
+
 typedef struct MtlQueue {
   ObjectiveCObject queue;
   ObjectiveCObject device;
   ObjectiveCObject command_buffer;
   ObjectiveCObject blit;
   ObjectiveCObject compute;
+  ObjectiveCObject render;
+  struct MtlRenderPipeline *render_pipeline;
   struct MtlPending *pending;
   struct MtlRetained *retained;
   struct MtlBuffer *temp_buffers;
@@ -335,6 +475,9 @@ static MtlBuffer *g_buffers = NULL;
 static MtlTexture *g_textures = NULL;
 static MtlLibrary *g_libraries = NULL;
 static MtlComputePipeline *g_compute_pipelines = NULL;
+static MtlSampler *g_samplers = NULL;
+static MtlRenderPipeline *g_render_pipelines = NULL;
+static MtlRenderPass *g_render_passes = NULL;
 static MtlQueue *g_queues = NULL;
 
 static MtlBuffer *find_buffer(int64_t handle) {
@@ -372,6 +515,31 @@ static MtlComputePipeline *find_compute_pipeline(int64_t handle) {
     pipeline = pipeline->next
   ) {
     if ((int64_t)(intptr_t)pipeline == handle) return pipeline;
+  }
+  return NULL;
+}
+
+static MtlSampler *find_sampler(int64_t handle) {
+  for (MtlSampler *sampler = g_samplers; sampler; sampler = sampler->next) {
+    if ((int64_t)(intptr_t)sampler == handle) return sampler;
+  }
+  return NULL;
+}
+
+static MtlRenderPipeline *find_render_pipeline(int64_t handle) {
+  for (
+    MtlRenderPipeline *pipeline = g_render_pipelines;
+    pipeline;
+    pipeline = pipeline->next
+  ) {
+    if ((int64_t)(intptr_t)pipeline == handle) return pipeline;
+  }
+  return NULL;
+}
+
+static MtlRenderPass *find_render_pass(int64_t handle) {
+  for (MtlRenderPass *pass = g_render_passes; pass; pass = pass->next) {
+    if ((int64_t)(intptr_t)pass == handle) return pass;
   }
   return NULL;
 }
@@ -464,6 +632,24 @@ void mwg_mtl_device_destroy(int64_t handle) {
   msg_void0(device, "release");
 }
 
+int64_t mwg_mtl_device_name(
+  int64_t device_handle,
+  uint8_t *destination,
+  int32_t capacity
+) {
+  if (!device_handle || !destination || capacity <= 0 || !mtl_init()) return 0;
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  ObjectiveCObject name = msg0(device, "name");
+  if (!name) return 0;
+  const char *utf8 = ((MsgSendPointer0)g_msg_send)(name, sel("UTF8String"));
+  if (!utf8) return 0;
+  size_t length = strlen(utf8);
+  if ((size_t)capacity - 1 < length) length = (size_t)capacity - 1;
+  if (length > 0) memcpy(destination, utf8, length);
+  destination[length] = '\0';
+  return (int64_t)length;
+}
+
 int64_t mwg_mtl_queue_create(int64_t device_handle) {
   if (!device_handle || !mtl_init()) return 0;
   ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
@@ -498,6 +684,11 @@ void mwg_mtl_queue_destroy(int64_t handle) {
     if (record->compute) {
       msg_void0(record->compute, "endEncoding");
       record->compute = NULL;
+    }
+    if (record->render) {
+      msg_void0(record->render, "endEncoding");
+      record->render = NULL;
+      record->render_pipeline = NULL;
     }
   }
   if (record->queue) msg_void0(record->queue, "release");
@@ -633,9 +824,18 @@ static void end_compute(MtlQueue *queue) {
   }
 }
 
+static void end_render(MtlQueue *queue) {
+  if (queue->render) {
+    msg_void0(queue->render, "endEncoding");
+    queue->render = NULL;
+    queue->render_pipeline = NULL;
+  }
+}
+
 static void end_encoders(MtlQueue *queue) {
   end_blit(queue);
   end_compute(queue);
+  end_render(queue);
 }
 
 static ObjectiveCObject ensure_blit(int64_t queue_handle) {
@@ -645,6 +845,7 @@ static ObjectiveCObject ensure_blit(int64_t queue_handle) {
     return NULL;
   }
   end_compute(queue);
+  end_render(queue);
   if (!queue->blit) {
     queue->blit = msg0(queue->command_buffer, "blitCommandEncoder");
     if (!queue->blit) {
@@ -661,6 +862,7 @@ static ObjectiveCObject ensure_compute(int64_t queue_handle) {
     return NULL;
   }
   end_blit(queue);
+  end_render(queue);
   if (!queue->compute) {
     queue->compute = msg0(queue->command_buffer, "computeCommandEncoder");
     if (!queue->compute) {
@@ -1086,6 +1288,538 @@ void mwg_mtl_compute_pipeline_destroy(int64_t handle) {
   record->live = 0;
 }
 
+int64_t mwg_mtl_sampler_create(
+  int64_t device_handle,
+  int32_t address_u,
+  int32_t address_v,
+  int32_t address_w,
+  int32_t mag_filter,
+  int32_t min_filter,
+  int32_t mip_filter,
+  double lod_min,
+  double lod_max,
+  int32_t max_anisotropy,
+  int32_t compare
+) {
+  if (!device_handle || !mtl_init()) return 0;
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  ObjectiveCObject cls = g_object_class("MTLSamplerDescriptor");
+  if (!cls) {
+    mtl_error("metal: MTLSamplerDescriptor is unavailable");
+    return 0;
+  }
+  ObjectiveCObject desc = msg0(msg0(cls, "alloc"), "init");
+  if (!desc) {
+    mtl_error("metal: failed to create a sampler descriptor");
+    return 0;
+  }
+  ((MsgSendVoidU0)g_msg_send)(desc, sel("setSAddressMode:"), address_u);
+  ((MsgSendVoidU0)g_msg_send)(desc, sel("setTAddressMode:"), address_v);
+  ((MsgSendVoidU0)g_msg_send)(desc, sel("setRAddressMode:"), address_w);
+  ((MsgSendVoidU0)g_msg_send)(desc, sel("setMinFilter:"), min_filter);
+  ((MsgSendVoidU0)g_msg_send)(desc, sel("setMagFilter:"), mag_filter);
+  ((MsgSendVoidU0)g_msg_send)(desc, sel("setMipFilter:"), mip_filter);
+  ((MsgSendVoidFloat)g_msg_send)(desc, sel("setLodMinClamp:"), (float)lod_min);
+  ((MsgSendVoidFloat)g_msg_send)(desc, sel("setLodMaxClamp:"), (float)lod_max);
+  if (max_anisotropy > 1) {
+    ((MsgSendVoidU0)g_msg_send)(
+      desc,
+      sel("setMaxAnisotropy:"),
+      (NSUInteger)max_anisotropy
+    );
+  }
+  if (compare >= 0) {
+    ((MsgSendVoidU0)g_msg_send)(desc, sel("setCompareFunction:"), compare);
+  }
+  ObjectiveCObject object = ((MsgSendSetObject)g_msg_send)(
+    device,
+    sel("newSamplerStateWithDescriptor:"),
+    desc
+  );
+  msg_void0(desc, "release");
+  if (!object) {
+    mtl_error("metal: failed to create a sampler state");
+    return 0;
+  }
+  MtlSampler *record = calloc(1, sizeof(MtlSampler));
+  if (!record) {
+    msg_void0(object, "release");
+    mtl_error("metal: out of host memory for the sampler record");
+    return 0;
+  }
+  record->object = object;
+  record->live = 1;
+  record->next = g_samplers;
+  g_samplers = record;
+  return (int64_t)(intptr_t)record;
+}
+
+void mwg_mtl_sampler_destroy(int64_t handle) {
+  MtlSampler *record = find_sampler(handle);
+  if (!record || !record->live) return;
+  msg_void0(record->object, "release");
+  record->live = 0;
+}
+
+static ObjectiveCObject library_function(
+  MtlLibrary *library,
+  const uint8_t *entry,
+  NSUInteger length
+) {
+  if (!library || !library->live || !entry || length == 0) return NULL;
+  ObjectiveCObject entry_string = string_from_bytes(entry, length);
+  if (!entry_string) return NULL;
+  ObjectiveCObject function = ((MsgSendSetObject1)g_msg_send)(
+    library->object,
+    sel("newFunctionWithName:"),
+    entry_string
+  );
+  release_string(entry_string);
+  return function;
+}
+
+int64_t mwg_mtl_render_pipeline_create(
+  int64_t device_handle,
+  int64_t vertex_library_handle,
+  const uint8_t *vertex_entry,
+  NSUInteger vertex_length,
+  int64_t fragment_library_handle,
+  const uint8_t *fragment_entry,
+  NSUInteger fragment_length,
+  const int32_t *stream,
+  int32_t count
+) {
+  if (!device_handle || !stream || count <= 0 || !mtl_init()) return 0;
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  MtlLibrary *vertex_library = find_library(vertex_library_handle);
+  if (!vertex_library || !vertex_library->live) {
+    mtl_error("metal: the vertex shader library is not live");
+    return 0;
+  }
+  ObjectiveCObject vertex_function = library_function(
+    vertex_library,
+    vertex_entry,
+    vertex_length
+  );
+  if (!vertex_function) {
+    mtl_error("metal: the vertex entry point was not found");
+    return 0;
+  }
+  ObjectiveCObject fragment_function = NULL;
+  if (fragment_library_handle != 0 && fragment_entry && fragment_length > 0) {
+    MtlLibrary *fragment_library = find_library(fragment_library_handle);
+    if (!fragment_library || !fragment_library->live) {
+      msg_void0(vertex_function, "release");
+      mtl_error("metal: the fragment shader library is not live");
+      return 0;
+    }
+    fragment_function = library_function(
+      fragment_library,
+      fragment_entry,
+      fragment_length
+    );
+    if (!fragment_function) {
+      msg_void0(vertex_function, "release");
+      mtl_error("metal: the fragment entry point was not found");
+      return 0;
+    }
+  }
+
+  int32_t *cursor = (int32_t *)stream;
+#define MTL_NEXT() (*cursor++)
+  int32_t topology = MTL_NEXT();
+  int32_t front_face = MTL_NEXT();
+  int32_t cull_mode = MTL_NEXT();
+  int32_t unclipped_depth = MTL_NEXT();
+
+  ObjectiveCObject vertex_descriptor = NULL;
+  int32_t buffer_count = MTL_NEXT();
+  if (buffer_count > 0) {
+    ObjectiveCObject vertex_descriptor_class = g_object_class(
+      "MTLVertexDescriptor"
+    );
+    if (!vertex_descriptor_class) {
+      msg_void0(vertex_function, "release");
+      if (fragment_function) msg_void0(fragment_function, "release");
+      mtl_error("metal: MTLVertexDescriptor is unavailable");
+      return 0;
+    }
+    vertex_descriptor = msg0(msg0(vertex_descriptor_class, "alloc"), "init");
+    ObjectiveCObject layouts = msg0(vertex_descriptor, "layouts");
+    ObjectiveCObject attributes = msg0(vertex_descriptor, "attributes");
+    for (int32_t i = 0; i < buffer_count; i++) {
+      int32_t stride = MTL_NEXT();
+      int32_t step_mode = MTL_NEXT();
+      int32_t attribute_count = MTL_NEXT();
+      NSUInteger buffer_index = (NSUInteger)(20 + i);
+      ObjectiveCObject layout = ((MsgSendSubscript)g_msg_send)(
+        layouts,
+        sel("objectAtIndexedSubscript:"),
+        buffer_index
+      );
+      ((MsgSendVoidU0)g_msg_send)(layout, sel("setStride:"), (NSUInteger)stride);
+      if (stride == 0) {
+        ((MsgSendVoidU0)g_msg_send)(layout, sel("setStepFunction:"), 0UL);
+        ((MsgSendVoidU0)g_msg_send)(layout, sel("setStepRate:"), 0UL);
+      } else {
+        ((MsgSendVoidU0)g_msg_send)(
+          layout,
+          sel("setStepFunction:"),
+          step_mode == 1 ? 2UL : 1UL
+        );
+        ((MsgSendVoidU0)g_msg_send)(layout, sel("setStepRate:"), 1UL);
+      }
+      for (int32_t j = 0; j < attribute_count; j++) {
+        int32_t location = MTL_NEXT();
+        int32_t format = MTL_NEXT();
+        int32_t offset = MTL_NEXT();
+        ObjectiveCObject attribute = ((MsgSendSubscript)g_msg_send)(
+          attributes,
+          sel("objectAtIndexedSubscript:"),
+          (NSUInteger)location
+        );
+        ((MsgSendVoidU0)g_msg_send)(
+          attribute,
+          sel("setFormat:"),
+          (NSUInteger)format
+        );
+        ((MsgSendVoidU0)g_msg_send)(
+          attribute,
+          sel("setOffset:"),
+          (NSUInteger)offset
+        );
+        ((MsgSendVoidU0)g_msg_send)(
+          attribute,
+          sel("setBufferIndex:"),
+          buffer_index
+        );
+      }
+    }
+  }
+
+  ObjectiveCObject descriptor_class = g_object_class("MTLRenderPipelineDescriptor");
+  if (!descriptor_class) {
+    msg_void0(vertex_function, "release");
+    if (fragment_function) msg_void0(fragment_function, "release");
+    if (vertex_descriptor) msg_void0(vertex_descriptor, "release");
+    mtl_error("metal: MTLRenderPipelineDescriptor is unavailable");
+    return 0;
+  }
+  ObjectiveCObject descriptor = msg0(msg0(descriptor_class, "alloc"), "init");
+  ((MsgSendVoid1)g_msg_send)(
+    descriptor,
+    sel("setVertexFunction:"),
+    vertex_function
+  );
+  if (fragment_function) {
+    ((MsgSendVoid1)g_msg_send)(
+      descriptor,
+      sel("setFragmentFunction:"),
+      fragment_function
+    );
+  }
+  if (vertex_descriptor) {
+    ((MsgSendVoid1)g_msg_send)(
+      descriptor,
+      sel("setVertexDescriptor:"),
+      vertex_descriptor
+    );
+  }
+
+  ObjectiveCObject color_attachments = msg0(descriptor, "colorAttachments");
+  int32_t color_count = MTL_NEXT();
+  for (int32_t i = 0; i < color_count; i++) {
+    int32_t pixel_format = MTL_NEXT();
+    int32_t blend_enabled = MTL_NEXT();
+    int32_t src_rgb = MTL_NEXT();
+    int32_t dst_rgb = MTL_NEXT();
+    int32_t op_rgb = MTL_NEXT();
+    int32_t src_alpha = MTL_NEXT();
+    int32_t dst_alpha = MTL_NEXT();
+    int32_t op_alpha = MTL_NEXT();
+    int32_t write_mask = MTL_NEXT();
+    ObjectiveCObject attachment = ((MsgSendSubscript)g_msg_send)(
+      color_attachments,
+      sel("objectAtIndexedSubscript:"),
+      (NSUInteger)i
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setPixelFormat:"),
+      (NSUInteger)pixel_format
+    );
+    ((MsgSendVoidBool)g_msg_send)(
+      attachment,
+      sel("setBlendingEnabled:"),
+      blend_enabled ? 1 : 0
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setSourceRGBBlendFactor:"),
+      (NSUInteger)src_rgb
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setDestinationRGBBlendFactor:"),
+      (NSUInteger)dst_rgb
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setRgbBlendOperation:"),
+      (NSUInteger)op_rgb
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setSourceAlphaBlendFactor:"),
+      (NSUInteger)src_alpha
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setDestinationAlphaBlendFactor:"),
+      (NSUInteger)dst_alpha
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setAlphaBlendOperation:"),
+      (NSUInteger)op_alpha
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setWriteMask:"),
+      (NSUInteger)write_mask
+    );
+  }
+
+  int32_t has_depth = MTL_NEXT();
+  int32_t depth_pixel_format = MTL_NEXT();
+  int32_t stencil_pixel_format = MTL_NEXT();
+  int32_t depth_write = MTL_NEXT();
+  int32_t depth_compare = MTL_NEXT();
+  int32_t front_compare = MTL_NEXT();
+  int32_t front_fail = MTL_NEXT();
+  int32_t front_depth_fail = MTL_NEXT();
+  int32_t front_pass = MTL_NEXT();
+  int32_t back_compare = MTL_NEXT();
+  int32_t back_fail = MTL_NEXT();
+  int32_t back_depth_fail = MTL_NEXT();
+  int32_t back_pass = MTL_NEXT();
+  int32_t stencil_read_mask = MTL_NEXT();
+  int32_t stencil_write_mask = MTL_NEXT();
+  int32_t sample_count = MTL_NEXT();
+  int32_t alpha_to_coverage = MTL_NEXT();
+#undef MTL_NEXT
+
+  if (depth_pixel_format > 0) {
+    ((MsgSendVoidU0)g_msg_send)(
+      descriptor,
+      sel("setDepthAttachmentPixelFormat:"),
+      (NSUInteger)depth_pixel_format
+    );
+  }
+  if (stencil_pixel_format > 0) {
+    ((MsgSendVoidU0)g_msg_send)(
+      descriptor,
+      sel("setStencilAttachmentPixelFormat:"),
+      (NSUInteger)stencil_pixel_format
+    );
+  }
+  ((MsgSendVoidU0)g_msg_send)(
+    descriptor,
+    sel("setRasterSampleCount:"),
+    (NSUInteger)(sample_count > 0 ? sample_count : 1)
+  );
+  ((MsgSendVoidBool)g_msg_send)(
+    descriptor,
+    sel("setAlphaToCoverageEnabled:"),
+    alpha_to_coverage ? 1 : 0
+  );
+
+  ObjectiveCObject depth_state = NULL;
+  if (has_depth) {
+    ObjectiveCObject depth_descriptor_class = g_object_class(
+      "MTLDepthStencilDescriptor"
+    );
+    ObjectiveCObject stencil_descriptor_class = g_object_class(
+      "MTLStencilDescriptor"
+    );
+    if (!depth_descriptor_class || !stencil_descriptor_class) {
+      msg_void0(descriptor, "release");
+      msg_void0(vertex_function, "release");
+      if (fragment_function) msg_void0(fragment_function, "release");
+      if (vertex_descriptor) msg_void0(vertex_descriptor, "release");
+      mtl_error("metal: depth-stencil descriptors are unavailable");
+      return 0;
+    }
+    ObjectiveCObject depth_descriptor = msg0(
+      msg0(depth_descriptor_class, "alloc"),
+      "init"
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      depth_descriptor,
+      sel("setDepthCompareFunction:"),
+      (NSUInteger)depth_compare
+    );
+    ((MsgSendVoidBool)g_msg_send)(
+      depth_descriptor,
+      sel("setDepthWriteEnabled:"),
+      depth_write ? 1 : 0
+    );
+    if (stencil_pixel_format > 0) {
+      ObjectiveCObject front = msg0(
+        msg0(stencil_descriptor_class, "alloc"),
+        "init"
+      );
+      ObjectiveCObject back = msg0(
+        msg0(stencil_descriptor_class, "alloc"),
+        "init"
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        front,
+        sel("setStencilCompareFunction:"),
+        (NSUInteger)front_compare
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        front,
+        sel("setStencilFailureOperation:"),
+        (NSUInteger)front_fail
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        front,
+        sel("setDepthFailureOperation:"),
+        (NSUInteger)front_depth_fail
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        front,
+        sel("setDepthStencilPassOperation:"),
+        (NSUInteger)front_pass
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        front,
+        sel("setReadMask:"),
+        (NSUInteger)(stencil_read_mask & 0xff)
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        front,
+        sel("setWriteMask:"),
+        (NSUInteger)(stencil_write_mask & 0xff)
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        back,
+        sel("setStencilCompareFunction:"),
+        (NSUInteger)back_compare
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        back,
+        sel("setStencilFailureOperation:"),
+        (NSUInteger)back_fail
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        back,
+        sel("setDepthFailureOperation:"),
+        (NSUInteger)back_depth_fail
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        back,
+        sel("setDepthStencilPassOperation:"),
+        (NSUInteger)back_pass
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        back,
+        sel("setReadMask:"),
+        (NSUInteger)(stencil_read_mask & 0xff)
+      );
+      ((MsgSendVoidU0)g_msg_send)(
+        back,
+        sel("setWriteMask:"),
+        (NSUInteger)(stencil_write_mask & 0xff)
+      );
+      ((MsgSendVoid1)g_msg_send)(
+        depth_descriptor,
+        sel("setFrontFaceStencil:"),
+        front
+      );
+      ((MsgSendVoid1)g_msg_send)(
+        depth_descriptor,
+        sel("setBackFaceStencil:"),
+        back
+      );
+      msg_void0(front, "release");
+      msg_void0(back, "release");
+    }
+    depth_state = ((MsgSendSetObject)g_msg_send)(
+      device,
+      sel("newDepthStencilStateWithDescriptor:"),
+      depth_descriptor
+    );
+    msg_void0(depth_descriptor, "release");
+    if (!depth_state) {
+      msg_void0(descriptor, "release");
+      msg_void0(vertex_function, "release");
+      if (fragment_function) msg_void0(fragment_function, "release");
+      if (vertex_descriptor) msg_void0(vertex_descriptor, "release");
+      mtl_error("metal: failed to create the depth-stencil state");
+      return 0;
+    }
+  }
+
+  ObjectiveCObject error = NULL;
+  typedef ObjectiveCObject (*MsgSendNewRenderPipeline)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    ObjectiveCObject *
+  );
+  ObjectiveCObject object = ((MsgSendNewRenderPipeline)g_msg_send)(
+    device,
+    sel("newRenderPipelineStateWithDescriptor:error:"),
+    descriptor,
+    &error
+  );
+  msg_void0(descriptor, "release");
+  msg_void0(vertex_function, "release");
+  if (fragment_function) msg_void0(fragment_function, "release");
+  if (vertex_descriptor) msg_void0(vertex_descriptor, "release");
+  if (!object) {
+    if (depth_state) msg_void0(depth_state, "release");
+    char *description = copy_error_description(error);
+    if (description) {
+      mtl_error(description);
+      free(description);
+    } else {
+      mtl_error("metal: failed to create the render pipeline");
+    }
+    return 0;
+  }
+  MtlRenderPipeline *record = calloc(1, sizeof(MtlRenderPipeline));
+  if (!record) {
+    msg_void0(object, "release");
+    if (depth_state) msg_void0(depth_state, "release");
+    mtl_error("metal: out of host memory for the render pipeline record");
+    return 0;
+  }
+  record->object = object;
+  record->depth_stencil = depth_state;
+  record->primitive_type = (NSUInteger)topology;
+  record->front_face = (NSUInteger)front_face;
+  record->cull_mode = (NSUInteger)cull_mode;
+  record->unclipped_depth = (NSUInteger)unclipped_depth;
+  record->live = 1;
+  record->next = g_render_pipelines;
+  g_render_pipelines = record;
+  return (int64_t)(intptr_t)record;
+}
+
+void mwg_mtl_render_pipeline_destroy(int64_t handle) {
+  MtlRenderPipeline *record = find_render_pipeline(handle);
+  if (!record || !record->live) return;
+  if (record->depth_stencil) {
+    msg_void0(record->depth_stencil, "release");
+    record->depth_stencil = NULL;
+  }
+  msg_void0(record->object, "release");
+  record->live = 0;
+}
+
 int32_t mwg_mtl_compute_begin(int64_t queue_handle) {
   MtlQueue *queue = find_queue(queue_handle);
   if (!queue || !queue->live) {
@@ -1161,6 +1895,736 @@ int32_t mwg_mtl_compute_end(int64_t queue_handle) {
     return 0;
   }
   end_compute(queue);
+  return 1;
+}
+
+int32_t mwg_mtl_compute_set_texture(
+  int64_t queue_handle,
+  int64_t texture_handle,
+  NSUInteger index
+) {
+  ObjectiveCObject compute = ensure_compute(queue_handle);
+  MtlTexture *texture = find_texture(texture_handle);
+  if (!compute || !texture || !texture->live) {
+    mtl_error("metal: compute texture is not live");
+    return 0;
+  }
+  ((MsgSendVoidObjectU0)g_msg_send)(
+    compute,
+    sel("setTexture:atIndex:"),
+    texture->object,
+    index
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_compute_set_sampler(
+  int64_t queue_handle,
+  int64_t sampler_handle,
+  NSUInteger index
+) {
+  ObjectiveCObject compute = ensure_compute(queue_handle);
+  MtlSampler *sampler = find_sampler(sampler_handle);
+  if (!compute || !sampler || !sampler->live) {
+    mtl_error("metal: compute sampler is not live");
+    return 0;
+  }
+  ((MsgSendVoidObjectU0)g_msg_send)(
+    compute,
+    sel("setSamplerState:atIndex:"),
+    sampler->object,
+    index
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_compute_set_bytes(
+  int64_t queue_handle,
+  const uint8_t *data,
+  NSUInteger length,
+  NSUInteger index
+) {
+  ObjectiveCObject compute = ensure_compute(queue_handle);
+  if (!compute || !data || length == 0) return 0;
+  typedef void (*MsgSendSetBytes)(
+    ObjectiveCObject,
+    Selector,
+    const void *,
+    NSUInteger,
+    NSUInteger
+  );
+  ((MsgSendSetBytes)g_msg_send)(
+    compute,
+    sel("setBytes:length:atIndex:"),
+    data,
+    length,
+    index
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_compute_dispatch_indirect(
+  int64_t queue_handle,
+  int64_t buffer_handle,
+  NSUInteger offset,
+  NSUInteger threads_x,
+  NSUInteger threads_y,
+  NSUInteger threads_z
+) {
+  ObjectiveCObject compute = ensure_compute(queue_handle);
+  ObjectiveCObject buffer = buffer_object(buffer_handle);
+  if (!compute || !buffer) return 0;
+  MTLSize threads = { threads_x, threads_y, threads_z };
+  typedef void (*MsgSendDispatchIndirect)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    NSUInteger,
+    MTLSize
+  );
+  ((MsgSendDispatchIndirect)g_msg_send)(
+    compute,
+    sel("dispatchThreadgroupsWithIndirectBuffer:indirectBufferOffset:threadsPerThreadgroup:"),
+    buffer,
+    offset,
+    threads
+  );
+  return 1;
+}
+
+int64_t mwg_mtl_render_pass_create(void) {
+  if (!mtl_init()) return 0;
+  ObjectiveCObject cls = g_object_class("MTLRenderPassDescriptor");
+  if (!cls) {
+    mtl_error("metal: MTLRenderPassDescriptor is unavailable");
+    return 0;
+  }
+  ObjectiveCObject descriptor = ((MsgSendObject0)g_msg_send)(
+    cls,
+    sel("renderPassDescriptor")
+  );
+  if (!descriptor) {
+    mtl_error("metal: failed to create a render pass descriptor");
+    return 0;
+  }
+  msg0(descriptor, "retain");
+  MtlRenderPass *pass = calloc(1, sizeof(MtlRenderPass));
+  if (!pass) {
+    mtl_error("metal: out of host memory for the render pass");
+    return 0;
+  }
+  pass->descriptor = descriptor;
+  pass->live = 1;
+  pass->next = g_render_passes;
+  g_render_passes = pass;
+  return (int64_t)(intptr_t)pass;
+}
+
+void mwg_mtl_render_pass_destroy(int64_t handle) {
+  MtlRenderPass *pass = find_render_pass(handle);
+  if (!pass || !pass->live) return;
+  if (pass->descriptor) {
+    msg_void0(pass->descriptor, "release");
+    pass->descriptor = NULL;
+  }
+  pass->live = 0;
+}
+
+int32_t mwg_mtl_render_pass_set_color(
+  int64_t pass_handle,
+  int32_t index,
+  int64_t texture_handle,
+  NSUInteger level,
+  NSUInteger slice,
+  int32_t load_action,
+  int32_t store_action,
+  double red,
+  double green,
+  double blue,
+  double alpha,
+  int64_t resolve_handle,
+  NSUInteger resolve_level,
+  NSUInteger resolve_slice
+) {
+  MtlRenderPass *pass = find_render_pass(pass_handle);
+  MtlTexture *texture = find_texture(texture_handle);
+  if (!pass || !pass->live || !texture || !texture->live) {
+    mtl_error("metal: invalid color attachment");
+    return 0;
+  }
+  ObjectiveCObject attachments = msg0(pass->descriptor, "colorAttachments");
+  ObjectiveCObject attachment = ((MsgSendSubscript)g_msg_send)(
+    attachments,
+    sel("objectAtIndexedSubscript:"),
+    (NSUInteger)index
+  );
+  if (!attachment) {
+    mtl_error("metal: failed to read a color attachment");
+    return 0;
+  }
+  ((MsgSendVoid1)g_msg_send)(
+    attachment,
+    sel("setTexture:"),
+    texture->object
+  );
+  ((MsgSendVoidU0)g_msg_send)(attachment, sel("setLevel:"), level);
+  ((MsgSendVoidU0)g_msg_send)(attachment, sel("setSlice:"), slice);
+  ((MsgSendVoidU0)g_msg_send)(
+    attachment,
+    sel("setLoadAction:"),
+    (NSUInteger)load_action
+  );
+  MTLClearColor color = { red, green, blue, alpha };
+  ((MsgSendSetClearColor)g_msg_send)(
+    attachment,
+    sel("setClearColor:"),
+    color
+  );
+  if (resolve_handle != 0) {
+    MtlTexture *resolve = find_texture(resolve_handle);
+    if (!resolve || !resolve->live) {
+      mtl_error("metal: invalid resolve target");
+      return 0;
+    }
+    ((MsgSendVoid1)g_msg_send)(
+      attachment,
+      sel("setResolveTexture:"),
+      resolve->object
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setResolveLevel:"),
+      resolve_level
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setResolveSlice:"),
+      resolve_slice
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setStoreAction:"),
+      store_action == 1 ? 3UL : 2UL
+    );
+  } else {
+    ((MsgSendVoidU0)g_msg_send)(
+      attachment,
+      sel("setStoreAction:"),
+      store_action == 1 ? 1UL : 0UL
+    );
+  }
+  return 1;
+}
+
+int32_t mwg_mtl_render_pass_set_depth(
+  int64_t pass_handle,
+  int64_t texture_handle,
+  NSUInteger level,
+  NSUInteger slice,
+  int32_t has_depth,
+  int32_t has_stencil,
+  int32_t depth_load,
+  int32_t depth_store,
+  double depth_clear,
+  int32_t stencil_load,
+  int32_t stencil_store,
+  int32_t stencil_clear
+) {
+  MtlRenderPass *pass = find_render_pass(pass_handle);
+  MtlTexture *texture = find_texture(texture_handle);
+  if (!pass || !pass->live || !texture || !texture->live) {
+    mtl_error("metal: invalid depth-stencil attachment");
+    return 0;
+  }
+  if (has_depth) {
+    ObjectiveCObject depth = msg0(pass->descriptor, "depthAttachment");
+    if (!depth) {
+      ObjectiveCObject cls = g_object_class(
+        "MTLRenderPassDepthAttachmentDescriptor"
+      );
+      depth = msg0(msg0(cls, "alloc"), "init");
+      ((MsgSendVoid1)g_msg_send)(
+        pass->descriptor,
+        sel("setDepthAttachment:"),
+        depth
+      );
+      msg_void0(depth, "release");
+    }
+    ((MsgSendVoid1)g_msg_send)(depth, sel("setTexture:"), texture->object);
+    ((MsgSendVoidU0)g_msg_send)(depth, sel("setLevel:"), level);
+    ((MsgSendVoidU0)g_msg_send)(depth, sel("setSlice:"), slice);
+    ((MsgSendVoidU0)g_msg_send)(
+      depth,
+      sel("setLoadAction:"),
+      (NSUInteger)depth_load
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      depth,
+      sel("setStoreAction:"),
+      depth_store == 1 ? 1UL : 0UL
+    );
+    ((MsgSendVoidDouble)g_msg_send)(
+      depth,
+      sel("setClearDepth:"),
+      depth_clear
+    );
+  }
+  if (has_stencil) {
+    ObjectiveCObject stencil = msg0(pass->descriptor, "stencilAttachment");
+    if (!stencil) {
+      ObjectiveCObject cls = g_object_class(
+        "MTLRenderPassStencilAttachmentDescriptor"
+      );
+      stencil = msg0(msg0(cls, "alloc"), "init");
+      ((MsgSendVoid1)g_msg_send)(
+        pass->descriptor,
+        sel("setStencilAttachment:"),
+        stencil
+      );
+      msg_void0(stencil, "release");
+    }
+    ((MsgSendVoid1)g_msg_send)(stencil, sel("setTexture:"), texture->object);
+    ((MsgSendVoidU0)g_msg_send)(stencil, sel("setLevel:"), level);
+    ((MsgSendVoidU0)g_msg_send)(stencil, sel("setSlice:"), slice);
+    ((MsgSendVoidU0)g_msg_send)(
+      stencil,
+      sel("setLoadAction:"),
+      (NSUInteger)stencil_load
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      stencil,
+      sel("setStoreAction:"),
+      stencil_store == 1 ? 1UL : 0UL
+    );
+    ((MsgSendVoidU0)g_msg_send)(
+      stencil,
+      sel("setClearStencil:"),
+      (NSUInteger)(stencil_clear & 0xff)
+    );
+  }
+  return 1;
+}
+
+static ObjectiveCObject ensure_render(int64_t queue_handle) {
+  MtlQueue *queue = find_queue(queue_handle);
+  if (!queue || !queue->render) {
+    mtl_error("metal: no render pass is open");
+    return NULL;
+  }
+  return queue->render;
+}
+
+int32_t mwg_mtl_render_begin(
+  int64_t queue_handle,
+  int64_t pass_handle,
+  NSUInteger width,
+  NSUInteger height
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  MtlRenderPass *pass = find_render_pass(pass_handle);
+  if (!queue || !queue->live || !queue->command_buffer || !pass || !pass->live) {
+    mtl_error("metal: cannot begin a render pass without a command buffer");
+    return 0;
+  }
+  end_encoders(queue);
+  ObjectiveCObject encoder = msg1object(
+    queue->command_buffer,
+    "renderCommandEncoderWithDescriptor:",
+    pass->descriptor
+  );
+  if (!encoder) {
+    mtl_error("metal: failed to create a render command encoder");
+    return 0;
+  }
+  queue->render = encoder;
+  queue->render_pipeline = NULL;
+  MTLViewport viewport = { 0.0, 0.0, (double)width, (double)height, 0.0, 1.0 };
+  ((MsgSendVoidViewport)g_msg_send)(
+    encoder,
+    sel("setViewport:"),
+    viewport
+  );
+  MTLScissorRect scissor = { 0, 0, width, height };
+  ((MsgSendVoidScissor)g_msg_send)(
+    encoder,
+    sel("setScissorRect:"),
+    scissor
+  );
+  mwg_mtl_render_pass_destroy(pass_handle);
+  return 1;
+}
+
+int32_t mwg_mtl_render_end(int64_t queue_handle) {
+  MtlQueue *queue = find_queue(queue_handle);
+  if (!queue || !queue->live) {
+    mtl_error("metal: the command queue is not live");
+    return 0;
+  }
+  end_render(queue);
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_pipeline(
+  int64_t queue_handle,
+  int64_t pipeline_handle
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  ObjectiveCObject render = ensure_render(queue_handle);
+  MtlRenderPipeline *pipeline = find_render_pipeline(pipeline_handle);
+  if (!render || !pipeline || !pipeline->live) {
+    mtl_error("metal: render pipeline is not live");
+    return 0;
+  }
+  ((MsgSendVoid1)g_msg_send)(
+    render,
+    sel("setRenderPipelineState:"),
+    pipeline->object
+  );
+  if (pipeline->depth_stencil) {
+    ((MsgSendVoid1)g_msg_send)(
+      render,
+      sel("setDepthStencilState:"),
+      pipeline->depth_stencil
+    );
+  }
+  ((MsgSendVoidU0)g_msg_send)(
+    render,
+    sel("setCullMode:"),
+    pipeline->cull_mode
+  );
+  ((MsgSendVoidU0)g_msg_send)(
+    render,
+    sel("setFrontFacingWinding:"),
+    pipeline->front_face
+  );
+  ((MsgSendVoidU0)g_msg_send)(
+    render,
+    sel("setDepthClipMode:"),
+    pipeline->unclipped_depth ? 1UL : 0UL
+  );
+  queue->render_pipeline = pipeline;
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_vertex_buffer(
+  int64_t queue_handle,
+  int64_t buffer_handle,
+  NSUInteger offset,
+  NSUInteger index
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  ObjectiveCObject buffer = buffer_object(buffer_handle);
+  if (!render || !buffer) return 0;
+  ((MsgSendVoidBuffer)g_msg_send)(
+    render,
+    sel("setVertexBuffer:offset:atIndex:"),
+    buffer,
+    offset,
+    index
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_buffer(
+  int64_t queue_handle,
+  int32_t vertex_stage,
+  int64_t buffer_handle,
+  NSUInteger offset,
+  NSUInteger index
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  ObjectiveCObject buffer = buffer_object(buffer_handle);
+  if (!render || !buffer) return 0;
+  ((MsgSendVoidBuffer)g_msg_send)(
+    render,
+    sel(
+      vertex_stage
+        ? "setVertexBuffer:offset:atIndex:"
+        : "setFragmentBuffer:offset:atIndex:"
+    ),
+    buffer,
+    offset,
+    index
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_bytes(
+  int64_t queue_handle,
+  int32_t vertex_stage,
+  const uint8_t *data,
+  NSUInteger length,
+  NSUInteger index
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  if (!render || !data || length == 0) return 0;
+  typedef void (*MsgSendSetBytes)(
+    ObjectiveCObject,
+    Selector,
+    const void *,
+    NSUInteger,
+    NSUInteger
+  );
+  ((MsgSendSetBytes)g_msg_send)(
+    render,
+    sel(
+      vertex_stage
+        ? "setVertexBytes:length:atIndex:"
+        : "setFragmentBytes:length:atIndex:"
+    ),
+    data,
+    length,
+    index
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_texture(
+  int64_t queue_handle,
+  int32_t vertex_stage,
+  int64_t texture_handle,
+  NSUInteger index
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  MtlTexture *texture = find_texture(texture_handle);
+  if (!render || !texture || !texture->live) {
+    mtl_error("metal: render texture is not live");
+    return 0;
+  }
+  ((MsgSendVoidObjectU0)g_msg_send)(
+    render,
+    sel(vertex_stage ? "setVertexTexture:atIndex:" : "setFragmentTexture:atIndex:"),
+    texture->object,
+    index
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_sampler(
+  int64_t queue_handle,
+  int32_t vertex_stage,
+  int64_t sampler_handle,
+  NSUInteger index
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  MtlSampler *sampler = find_sampler(sampler_handle);
+  if (!render || !sampler || !sampler->live) {
+    mtl_error("metal: render sampler is not live");
+    return 0;
+  }
+  ((MsgSendVoidObjectU0)g_msg_send)(
+    render,
+    sel(
+      vertex_stage
+        ? "setVertexSamplerState:atIndex:"
+        : "setFragmentSamplerState:atIndex:"
+    ),
+    sampler->object,
+    index
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_viewport(
+  int64_t queue_handle,
+  double x,
+  double y,
+  double width,
+  double height,
+  double min_depth,
+  double max_depth
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  if (!render) return 0;
+  MTLViewport viewport = { x, y, width, height, min_depth, max_depth };
+  ((MsgSendVoidViewport)g_msg_send)(
+    render,
+    sel("setViewport:"),
+    viewport
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_scissor(
+  int64_t queue_handle,
+  NSUInteger x,
+  NSUInteger y,
+  NSUInteger width,
+  NSUInteger height
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  if (!render) return 0;
+  MTLScissorRect scissor = { x, y, width, height };
+  ((MsgSendVoidScissor)g_msg_send)(
+    render,
+    sel("setScissorRect:"),
+    scissor
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_blend_color(
+  int64_t queue_handle,
+  double red,
+  double green,
+  double blue,
+  double alpha
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  if (!render) return 0;
+  ((MsgSendVoidBlendColor)g_msg_send)(
+    render,
+    sel("setBlendColorRed:green:blue:alpha:"),
+    (float)red,
+    (float)green,
+    (float)blue,
+    (float)alpha
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_stencil_reference(
+  int64_t queue_handle,
+  int32_t reference
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  if (!render) return 0;
+  ((MsgSendVoidU0)g_msg_send)(
+    render,
+    sel("setStencilReferenceValue:"),
+    (NSUInteger)(reference & 0xff)
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_set_depth_bias(
+  int64_t queue_handle,
+  double constant,
+  double slope_scale,
+  double clamp
+) {
+  ObjectiveCObject render = ensure_render(queue_handle);
+  if (!render) return 0;
+  ((MsgSendVoidDepthBias)g_msg_send)(
+    render,
+    sel("setDepthBias:slopeScale:clamp:"),
+    (float)constant,
+    (float)slope_scale,
+    (float)clamp
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_draw(
+  int64_t queue_handle,
+  NSUInteger vertex_count,
+  NSUInteger instance_count,
+  NSUInteger first_vertex,
+  NSUInteger first_instance
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  ObjectiveCObject render = ensure_render(queue_handle);
+  if (!render || !queue || !queue->render_pipeline) {
+    mtl_error("metal: draw without a render pipeline");
+    return 0;
+  }
+  ((MsgSendVoidDraw)g_msg_send)(
+    render,
+    sel("drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:"),
+    queue->render_pipeline->primitive_type,
+    first_vertex,
+    vertex_count,
+    instance_count,
+    first_instance
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_draw_indexed(
+  int64_t queue_handle,
+  NSUInteger index_count,
+  NSUInteger instance_count,
+  NSUInteger first_index,
+  int32_t base_vertex,
+  NSUInteger first_instance,
+  int64_t index_buffer_handle,
+  int32_t index_type,
+  NSUInteger index_buffer_offset
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  ObjectiveCObject render = ensure_render(queue_handle);
+  ObjectiveCObject index_buffer = buffer_object(index_buffer_handle);
+  if (!render || !queue || !queue->render_pipeline || !index_buffer) {
+    mtl_error("metal: indexed draw without a pipeline or index buffer");
+    return 0;
+  }
+  NSUInteger index_size = index_type == 1 ? 4UL : 2UL;
+  NSUInteger offset = index_buffer_offset + first_index * index_size;
+  ((MsgSendVoidDrawIndexed)g_msg_send)(
+    render,
+    sel("drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:baseVertex:baseInstance:"),
+    queue->render_pipeline->primitive_type,
+    index_count,
+    (NSUInteger)index_type,
+    index_buffer,
+    offset,
+    instance_count,
+    (NSInteger)base_vertex,
+    first_instance
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_draw_indirect(
+  int64_t queue_handle,
+  int64_t indirect_buffer_handle,
+  NSUInteger offset
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  ObjectiveCObject render = ensure_render(queue_handle);
+  ObjectiveCObject indirect = buffer_object(indirect_buffer_handle);
+  if (!render || !queue || !queue->render_pipeline || !indirect) {
+    mtl_error("metal: indirect draw without a pipeline or buffer");
+    return 0;
+  }
+  ((MsgSendVoidDrawIndirect)g_msg_send)(
+    render,
+    sel("drawPrimitives:indirectBuffer:indirectBufferOffset:"),
+    queue->render_pipeline->primitive_type,
+    indirect,
+    offset
+  );
+  return 1;
+}
+
+int32_t mwg_mtl_render_draw_indexed_indirect(
+  int64_t queue_handle,
+  int64_t index_buffer_handle,
+  NSUInteger index_buffer_offset,
+  int32_t index_type,
+  int64_t indirect_buffer_handle,
+  NSUInteger indirect_offset
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  ObjectiveCObject render = ensure_render(queue_handle);
+  ObjectiveCObject index_buffer = buffer_object(index_buffer_handle);
+  ObjectiveCObject indirect = buffer_object(indirect_buffer_handle);
+  if (
+    !render || !queue || !queue->render_pipeline || !index_buffer || !indirect
+  ) {
+    mtl_error("metal: indexed indirect draw without a pipeline or buffer");
+    return 0;
+  }
+  ((MsgSendVoidDrawIndexedIndirect)g_msg_send)(
+    render,
+    sel("drawIndexedPrimitives:indexType:indexBuffer:indexBufferOffset:indirectBuffer:indirectBufferOffset:"),
+    queue->render_pipeline->primitive_type,
+    (NSUInteger)index_type,
+    index_buffer,
+    index_buffer_offset,
+    indirect,
+    indirect_offset
+  );
   return 1;
 }
 
@@ -1342,8 +2806,31 @@ int64_t mwg_mtl_texture_create(
   ((MsgSendSetU1)g_msg_send)(descriptor, sel("setTextureType:"), texture_type);
   ((MsgSendSetU1)g_msg_send)(descriptor, sel("setPixelFormat:"), pixel_format);
   ((MsgSendSetU1)g_msg_send)(descriptor, sel("setWidth:"), width);
-  ((MsgSendSetU1)g_msg_send)(descriptor, sel("setHeight:"), height);
-  ((MsgSendSetU1)g_msg_send)(descriptor, sel("setDepth:"), depth);
+  ((MsgSendSetU1)g_msg_send)(
+    descriptor,
+    sel("setHeight:"),
+    texture_type == 0 ? 1UL : height
+  );
+  if (texture_type == 3) {
+    ((MsgSendSetU1)g_msg_send)(descriptor, sel("setDepth:"), 1UL);
+    ((MsgSendSetU1)g_msg_send)(descriptor, sel("setArrayLength:"), depth);
+  } else if (texture_type == 5) {
+    ((MsgSendSetU1)g_msg_send)(descriptor, sel("setDepth:"), 1UL);
+    ((MsgSendSetU1)g_msg_send)(descriptor, sel("setArrayLength:"), 1UL);
+  } else if (texture_type == 6) {
+    ((MsgSendSetU1)g_msg_send)(descriptor, sel("setDepth:"), 1UL);
+    ((MsgSendSetU1)g_msg_send)(
+      descriptor,
+      sel("setArrayLength:"),
+      depth >= 6 ? depth / 6 : 1UL
+    );
+  } else if (texture_type == 7) {
+    ((MsgSendSetU1)g_msg_send)(descriptor, sel("setDepth:"), depth);
+    ((MsgSendSetU1)g_msg_send)(descriptor, sel("setArrayLength:"), 1UL);
+  } else {
+    ((MsgSendSetU1)g_msg_send)(descriptor, sel("setDepth:"), 1UL);
+    ((MsgSendSetU1)g_msg_send)(descriptor, sel("setArrayLength:"), 1UL);
+  }
   ((MsgSendSetU1)g_msg_send)(
     descriptor,
     sel("setMipmapLevelCount:"),
@@ -1533,10 +3020,233 @@ int32_t mwg_mtl_texture_read(
   return 1;
 }
 
+int32_t mwg_mtl_texture_read_blit(
+  int64_t queue_handle,
+  int64_t texture_handle,
+  NSUInteger mip,
+  NSUInteger slice,
+  NSUInteger origin_x,
+  NSUInteger origin_y,
+  NSUInteger origin_z,
+  NSUInteger width,
+  NSUInteger height,
+  NSUInteger depth,
+  uint8_t *destination,
+  NSUInteger row_bytes,
+  NSUInteger image_bytes
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  MtlTexture *texture = find_texture(texture_handle);
+  if (!queue || !queue->live || !texture || !texture->live || !destination) {
+    mtl_error("metal: blit read from a stale texture or queue");
+    return 0;
+  }
+  NSUInteger aligned_row = (row_bytes + 255UL) & ~255UL;
+  if (aligned_row == 0) aligned_row = 256UL;
+  NSUInteger aligned_image = aligned_row * height;
+  NSUInteger total = aligned_image * depth;
+  ObjectiveCObject staging = ((MsgSendObject2U)g_msg_send)(
+    queue->device,
+    sel("newBufferWithLength:options:"),
+    total,
+    0UL
+  );
+  if (!staging) {
+    mtl_error("metal: failed to allocate a readback staging buffer");
+    return 0;
+  }
+  AutoreleasePoolToken pool = g_pool_push();
+  ObjectiveCObject cmd = msg0(queue->queue, "commandBuffer");
+  if (!cmd) {
+    g_pool_pop(pool);
+    msg_void0(staging, "release");
+    mtl_error("metal: failed to create a readback command buffer");
+    return 0;
+  }
+  ObjectiveCObject blit = msg0(cmd, "blitCommandEncoder");
+  if (!blit) {
+    g_pool_pop(pool);
+    msg_void0(staging, "release");
+    mtl_error("metal: failed to create a readback blit encoder");
+    return 0;
+  }
+  MTLOrigin origin = { origin_x, origin_y, origin_z };
+  MTLSize size = { width, height, depth };
+  typedef void (*MsgSendCopyFromTexture)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    NSUInteger,
+    NSUInteger,
+    MTLOrigin,
+    MTLSize,
+    ObjectiveCObject,
+    NSUInteger,
+    NSUInteger,
+    NSUInteger
+  );
+  ((MsgSendCopyFromTexture)g_msg_send)(
+    blit,
+    sel("copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:"),
+    texture->object,
+    slice,
+    mip,
+    origin,
+    size,
+    staging,
+    0UL,
+    aligned_row,
+    aligned_image
+  );
+  msg_void0(blit, "endEncoding");
+  msg_void0(cmd, "commit");
+  msg_void0(cmd, "waitUntilCompleted");
+  NSUInteger status = ((MsgSendUU1)g_msg_send)(cmd, sel("status"));
+  g_pool_pop(pool);
+  if (status == 5) {
+    msg_void0(staging, "release");
+    mtl_error("metal: readback blit execution failed");
+    return 0;
+  }
+  const uint8_t *src = (const uint8_t *)((MsgSendPointer0)g_msg_send)(
+    staging,
+    sel("contents")
+  );
+  if (!src) {
+    msg_void0(staging, "release");
+    mtl_error("metal: readback staging buffer has no contents");
+    return 0;
+  }
+  for (NSUInteger z = 0; z < depth; z++) {
+    for (NSUInteger y = 0; y < height; y++) {
+      memcpy(
+        destination + z * image_bytes + y * row_bytes,
+        src + z * aligned_image + y * aligned_row,
+        row_bytes
+      );
+    }
+  }
+  msg_void0(staging, "release");
+  return 1;
+}
+
+int32_t mwg_mtl_texture_write_blit(
+  int64_t queue_handle,
+  int64_t texture_handle,
+  NSUInteger mip,
+  NSUInteger slice,
+  NSUInteger origin_x,
+  NSUInteger origin_y,
+  NSUInteger origin_z,
+  NSUInteger width,
+  NSUInteger height,
+  NSUInteger depth,
+  const uint8_t *source,
+  NSUInteger row_bytes,
+  NSUInteger image_bytes
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  MtlTexture *texture = find_texture(texture_handle);
+  if (!queue || !queue->live || !texture || !texture->live || !source) {
+    mtl_error("metal: blit write to a stale texture or queue");
+    return 0;
+  }
+  NSUInteger aligned_row = (row_bytes + 255UL) & ~255UL;
+  if (aligned_row == 0) aligned_row = 256UL;
+  NSUInteger aligned_image = aligned_row * height;
+  NSUInteger total = aligned_image * depth;
+  ObjectiveCObject staging = ((MsgSendObject2U)g_msg_send)(
+    queue->device,
+    sel("newBufferWithLength:options:"),
+    total,
+    0UL
+  );
+  if (!staging) {
+    mtl_error("metal: failed to allocate an upload staging buffer");
+    return 0;
+  }
+  uint8_t *dst = (uint8_t *)((MsgSendPointer0)g_msg_send)(
+    staging,
+    sel("contents")
+  );
+  if (!dst) {
+    msg_void0(staging, "release");
+    mtl_error("metal: upload staging buffer has no contents");
+    return 0;
+  }
+  memset(dst, 0, total);
+  for (NSUInteger z = 0; z < depth; z++) {
+    for (NSUInteger y = 0; y < height; y++) {
+      memcpy(
+        dst + z * aligned_image + y * aligned_row,
+        source + z * image_bytes + y * row_bytes,
+        row_bytes
+      );
+    }
+  }
+  AutoreleasePoolToken pool = g_pool_push();
+  ObjectiveCObject cmd = msg0(queue->queue, "commandBuffer");
+  if (!cmd) {
+    g_pool_pop(pool);
+    msg_void0(staging, "release");
+    mtl_error("metal: failed to create an upload command buffer");
+    return 0;
+  }
+  ObjectiveCObject blit = msg0(cmd, "blitCommandEncoder");
+  if (!blit) {
+    g_pool_pop(pool);
+    msg_void0(staging, "release");
+    mtl_error("metal: failed to create an upload blit encoder");
+    return 0;
+  }
+  MTLSize size = { width, height, depth };
+  MTLOrigin origin = { origin_x, origin_y, origin_z };
+  typedef void (*MsgSendCopyToTexture)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    NSUInteger,
+    NSUInteger,
+    NSUInteger,
+    MTLSize,
+    ObjectiveCObject,
+    NSUInteger,
+    NSUInteger,
+    MTLOrigin
+  );
+  ((MsgSendCopyToTexture)g_msg_send)(
+    blit,
+    sel("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"),
+    staging,
+    0UL,
+    aligned_row,
+    aligned_image,
+    size,
+    texture->object,
+    slice,
+    mip,
+    origin
+  );
+  msg_void0(blit, "endEncoding");
+  msg_void0(cmd, "commit");
+  msg_void0(cmd, "waitUntilCompleted");
+  NSUInteger status = ((MsgSendUU1)g_msg_send)(cmd, sel("status"));
+  g_pool_pop(pool);
+  msg_void0(staging, "release");
+  if (status == 5) {
+    mtl_error("metal: upload blit execution failed");
+    return 0;
+  }
+  return 1;
+}
+
 #else
 
 int64_t mwg_mtl_device_create(void) { return 0; }
 void mwg_mtl_device_destroy(int64_t handle) { (void)handle; }
+int64_t mwg_mtl_device_name(int64_t d, uint8_t *dst, int32_t cap) {
+  (void)d; (void)dst; (void)cap; return 0;
+}
 int64_t mwg_mtl_queue_create(int64_t device) { (void)device; return 0; }
 void mwg_mtl_queue_destroy(int64_t handle) { (void)handle; }
 int64_t mwg_mtl_buffer_create(int64_t d, unsigned long l, unsigned long o) {
@@ -1590,6 +3300,143 @@ int32_t mwg_mtl_compute_dispatch(int64_t q, unsigned long gx, unsigned long gy, 
   (void)q; (void)gx; (void)gy; (void)gz; (void)tx; (void)ty; (void)tz; return 0;
 }
 int32_t mwg_mtl_compute_end(int64_t q) { (void)q; return 0; }
+int32_t mwg_mtl_compute_set_texture(int64_t q, int64_t t, unsigned long i) {
+  (void)q; (void)t; (void)i; return 0;
+}
+int32_t mwg_mtl_compute_set_sampler(int64_t q, int64_t s, unsigned long i) {
+  (void)q; (void)s; (void)i; return 0;
+}
+int32_t mwg_mtl_compute_set_bytes(int64_t q, const uint8_t *d, unsigned long l, unsigned long i) {
+  (void)q; (void)d; (void)l; (void)i; return 0;
+}
+int32_t mwg_mtl_compute_dispatch_indirect(
+  int64_t q, int64_t b, unsigned long o,
+  unsigned long tx, unsigned long ty, unsigned long tz
+) {
+  (void)q; (void)b; (void)o; (void)tx; (void)ty; (void)tz; return 0;
+}
+int64_t mwg_mtl_sampler_create(
+  int64_t d, int32_t au, int32_t av, int32_t aw,
+  int32_t mag, int32_t min, int32_t mip,
+  double lod_min, double lod_max, int32_t aniso, int32_t compare
+) {
+  (void)d; (void)au; (void)av; (void)aw; (void)mag; (void)min;
+  (void)mip; (void)lod_min; (void)lod_max; (void)aniso; (void)compare;
+  return 0;
+}
+void mwg_mtl_sampler_destroy(int64_t s) { (void)s; }
+int64_t mwg_mtl_render_pipeline_create(
+  int64_t d, int64_t vl, const uint8_t *ve, unsigned long vel,
+  int64_t fl, const uint8_t *fe, unsigned long fel,
+  const int32_t *stream, int32_t count
+) {
+  (void)d; (void)vl; (void)ve; (void)vel; (void)fl; (void)fe;
+  (void)fel; (void)stream; (void)count; return 0;
+}
+void mwg_mtl_render_pipeline_destroy(int64_t p) { (void)p; }
+int64_t mwg_mtl_render_pass_create(void) { return 0; }
+void mwg_mtl_render_pass_destroy(int64_t p) { (void)p; }
+int32_t mwg_mtl_render_pass_set_color(
+  int64_t p, int32_t i, int64_t t, unsigned long lvl, unsigned long slice,
+  int32_t load, int32_t store, double r, double g, double b, double a,
+  int64_t resolve, unsigned long rl, unsigned long rs
+) {
+  (void)p; (void)i; (void)t; (void)lvl; (void)slice; (void)load;
+  (void)store; (void)r; (void)g; (void)b; (void)a; (void)resolve;
+  (void)rl; (void)rs; return 0;
+}
+int32_t mwg_mtl_render_pass_set_depth(
+  int64_t p, int64_t t, unsigned long lvl, unsigned long slice,
+  int32_t hd, int32_t hs, int32_t dl, int32_t ds, double dc,
+  int32_t sl, int32_t ss, int32_t sc
+) {
+  (void)p; (void)t; (void)lvl; (void)slice; (void)hd; (void)hs;
+  (void)dl; (void)ds; (void)dc; (void)sl; (void)ss; (void)sc; return 0;
+}
+int32_t mwg_mtl_render_begin(
+  int64_t q, int64_t p, unsigned long w, unsigned long h
+) {
+  (void)q; (void)p; (void)w; (void)h; return 0;
+}
+int32_t mwg_mtl_render_end(int64_t q) { (void)q; return 0; }
+int32_t mwg_mtl_render_set_pipeline(int64_t q, int64_t p) {
+  (void)q; (void)p; return 0;
+}
+int32_t mwg_mtl_render_set_vertex_buffer(
+  int64_t q, int64_t b, unsigned long o, unsigned long i
+) {
+  (void)q; (void)b; (void)o; (void)i; return 0;
+}
+int32_t mwg_mtl_render_set_buffer(
+  int64_t q, int32_t v, int64_t b, unsigned long o, unsigned long i
+) {
+  (void)q; (void)v; (void)b; (void)o; (void)i; return 0;
+}
+int32_t mwg_mtl_render_set_bytes(
+  int64_t q, int32_t v, const uint8_t *d, unsigned long l, unsigned long i
+) {
+  (void)q; (void)v; (void)d; (void)l; (void)i; return 0;
+}
+int32_t mwg_mtl_render_set_texture(
+  int64_t q, int32_t v, int64_t t, unsigned long i
+) {
+  (void)q; (void)v; (void)t; (void)i; return 0;
+}
+int32_t mwg_mtl_render_set_sampler(
+  int64_t q, int32_t v, int64_t s, unsigned long i
+) {
+  (void)q; (void)v; (void)s; (void)i; return 0;
+}
+int32_t mwg_mtl_render_set_viewport(
+  int64_t q, double x, double y, double w, double h,
+  double zn, double zf
+) {
+  (void)q; (void)x; (void)y; (void)w; (void)h; (void)zn; (void)zf; return 0;
+}
+int32_t mwg_mtl_render_set_scissor(
+  int64_t q, unsigned long x, unsigned long y,
+  unsigned long w, unsigned long h
+) {
+  (void)q; (void)x; (void)y; (void)w; (void)h; return 0;
+}
+int32_t mwg_mtl_render_set_blend_color(
+  int64_t q, double r, double g, double b, double a
+) {
+  (void)q; (void)r; (void)g; (void)b; (void)a; return 0;
+}
+int32_t mwg_mtl_render_set_stencil_reference(int64_t q, int32_t r) {
+  (void)q; (void)r; return 0;
+}
+int32_t mwg_mtl_render_set_depth_bias(
+  int64_t q, double c, double s, double cl
+) {
+  (void)q; (void)c; (void)s; (void)cl; return 0;
+}
+int32_t mwg_mtl_render_draw(
+  int64_t q, unsigned long vc, unsigned long ic,
+  unsigned long fv, unsigned long fi
+) {
+  (void)q; (void)vc; (void)ic; (void)fv; (void)fi; return 0;
+}
+int32_t mwg_mtl_render_draw_indexed(
+  int64_t q, unsigned long ic, unsigned long inst,
+  unsigned long fi, int32_t bv, unsigned long finst,
+  int64_t ib, int32_t it, unsigned long ibo
+) {
+  (void)q; (void)ic; (void)inst; (void)fi; (void)bv; (void)finst;
+  (void)ib; (void)it; (void)ibo; return 0;
+}
+int32_t mwg_mtl_render_draw_indirect(
+  int64_t q, int64_t b, unsigned long o
+) {
+  (void)q; (void)b; (void)o; return 0;
+}
+int32_t mwg_mtl_render_draw_indexed_indirect(
+  int64_t q, int64_t ib, unsigned long ibo,
+  int32_t it, int64_t ind, unsigned long io
+) {
+  (void)q; (void)ib; (void)ibo; (void)it; (void)ind; (void)io; return 0;
+}
 int32_t mwg_mtl_command_end(int64_t q) { (void)q; return 0; }
 int32_t mwg_mtl_command_abort(int64_t q) { (void)q; return 0; }
 int32_t mwg_mtl_queue_wait(int64_t q) { (void)q; return 0; }
@@ -1605,6 +3452,13 @@ int32_t mwg_mtl_texture_write(int64_t h, unsigned long m, unsigned long s, unsig
 }
 int32_t mwg_mtl_texture_read(int64_t h, unsigned long m, unsigned long s, unsigned long ox, unsigned long oy, unsigned long oz, unsigned long w, unsigned long ht, unsigned long dep, uint8_t *d, unsigned long rb, unsigned long ib) {
   (void)h; (void)m; (void)s; (void)ox; (void)oy; (void)oz; (void)w; (void)ht; (void)dep; (void)d; (void)rb; (void)ib; return 0;
+}
+
+int32_t mwg_mtl_texture_read_blit(int64_t q, int64_t h, unsigned long m, unsigned long s, unsigned long ox, unsigned long oy, unsigned long oz, unsigned long w, unsigned long ht, unsigned long dep, uint8_t *d, unsigned long rb, unsigned long ib) {
+  (void)q; (void)h; (void)m; (void)s; (void)ox; (void)oy; (void)oz; (void)w; (void)ht; (void)dep; (void)d; (void)rb; (void)ib; return 0;
+}
+int32_t mwg_mtl_texture_write_blit(int64_t q, int64_t h, unsigned long m, unsigned long s, unsigned long ox, unsigned long oy, unsigned long oz, unsigned long w, unsigned long ht, unsigned long dep, const uint8_t *d, unsigned long rb, unsigned long ib) {
+  (void)q; (void)h; (void)m; (void)s; (void)ox; (void)oy; (void)oz; (void)w; (void)ht; (void)dep; (void)d; (void)rb; (void)ib; return 0;
 }
 
 #endif

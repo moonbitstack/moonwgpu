@@ -358,3 +358,1187 @@ test "metal compute writes the expected storage buffer values" {
     }
   }
 }
+
+///|
+test "metal triangle pipeline covers and colours its geometry" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let wgsl =
+        #|struct VertexOutput {
+        #|  @builtin(position) position: vec4<f32>,
+        #|  @location(0) color: vec4<f32>,
+        #|};
+        #|
+        #|@vertex
+        #|fn vs_main(
+        #|  @location(0) position: vec2<f32>,
+        #|  @location(1) color: vec4<f32>,
+        #|) -> VertexOutput {
+        #|  var out: VertexOutput;
+        #|  out.position = vec4<f32>(position, 0.0, 1.0);
+        #|  out.color = color;
+        #|  return out;
+        #|}
+        #|
+        #|@fragment
+        #|fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
+        #|  return color;
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(
+          source=wgsl,
+          label="triangle",
+        ),
+      )
+      let info = shader.get_compilation_info()
+      if info.has_errors() {
+        fail("triangle shader failed: \{info.messages[0].message}")
+      }
+      let vertices = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=3 * 24,
+          usage=@types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device
+      .queue()
+      .write_buffer(
+        buffer=vertices,
+        offset=0,
+        data=float_bytes([
+          -0.5, -0.5, 1.0, 0.0, 0.0, 1.0, 0.5, -0.5, 0.0, 1.0, 0.0, 1.0, 0.0, 0.5,
+          0.0, 0.0, 1.0, 1.0,
+        ]),
+      )
+      let layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[]),
+      )
+      let pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=@types.VertexState::new(
+            shader=shader.id(),
+            entry_point="vs_main",
+            buffers=[
+              @types.VertexBufferLayout::new(
+                array_stride=24,
+                step_mode=@types.VertexStepMode::Vertex,
+                attributes=[
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x2,
+                    offset=0,
+                    shader_location=0,
+                  ),
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x4,
+                    offset=8,
+                    shader_location=1,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      let target = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=64, height=64),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let view = target.create_view()
+      let encoder = device.create_command_encoder(label="triangle")
+      let pass = encoder.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=view.id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::new(r=0.0, g=0.0, b=0.0, a=0.0),
+          ),
+        ]),
+      )
+      pass.set_pipeline(pipeline~)
+      pass.set_vertex_buffer(slot=0, buffer=vertices)
+      pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+      pass.end()
+      device.queue().submit(command_buffers=[encoder.finish()]) catch {
+        error => fail("metal triangle submit failed: \{error.message()}")
+      }
+      let bytes = backend.read_texture(
+        target.id(),
+        @types.Origin3d::new(),
+        @types.Extent3d::new(width=64, height=64),
+        0,
+      )
+      let texels : Array[Byte] = []
+      for i in 0..<bytes.length() {
+        texels.push(bytes[i])
+      }
+      let mut covered = 0
+      let mut wrong = 0
+      for y in 0..<64 {
+        for x in 0..<64 {
+          let inside = in_triangle(x.to_double() + 0.5, y.to_double() + 0.5)
+          let pixel = texel_at(texels, y * 64 + x)
+          let is_opaque = pixel[3].to_int() == 255
+          if inside {
+            covered = covered + 1
+          }
+          if inside != is_opaque {
+            wrong = wrong + 1
+          }
+        }
+      }
+      assert_eq(covered, 512)
+      assert_eq(wrong, 0)
+      let bottom_left = texel_at(texels, 47 * 64 + 18)
+      let bottom_right = texel_at(texels, 47 * 64 + 45)
+      let top = texel_at(texels, 22 * 64 + 32)
+      assert_true(bottom_left[0] > bottom_left[1])
+      assert_true(bottom_right[1] > bottom_right[0])
+      assert_true(top[2] > top[0])
+      backend.close()
+    }
+  }
+}
+
+///|
+fn u16_bytes(values : Array[Int32]) -> Bytes {
+  let out : Array[Byte] = []
+  for value in values {
+    out.push((value & 0xff).to_byte())
+    out.push(((value >> 8) & 0xff).to_byte())
+  }
+  Bytes::from_array(out)
+}
+
+///|
+test "metal draw sampling a texture reads the uploaded texels" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let source = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=2, height=2),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::texture_binding() |
+            @types.TextureUsages::copy_dst(),
+        ),
+      )
+      let texels = Bytes::from_array([
+        b'\xc8', b'\x64', b'\x32', b'\xff', b'\xc8', b'\x64', b'\x32', b'\xff', b'\xc8',
+        b'\x64', b'\x32', b'\xff', b'\xc8', b'\x64', b'\x32', b'\xff',
+      ])
+      device
+      .queue()
+      .write_texture(
+        destination=@types.TexelCopyTextureInfo::new(texture=source.id()),
+        data=texels,
+      )
+      let source_view = source.create_view()
+      let sampler = device.create_sampler()
+      let wgsl =
+        #|struct VsOut {
+        #|  @builtin(position) pos: vec4<f32>,
+        #|  @location(0) uv: vec2<f32>,
+        #|};
+        #|@group(0) @binding(0) var tex: texture_2d<f32>;
+        #|@group(0) @binding(1) var smp: sampler;
+        #|@vertex
+        #|fn vs_main(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>) -> VsOut {
+        #|  var out: VsOut;
+        #|  out.pos = vec4<f32>(pos, 0.0, 1.0);
+        #|  out.uv = uv;
+        #|  return out;
+        #|}
+        #|@fragment
+        #|fn fs_main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+        #|  return textureSample(tex, smp, uv);
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_false(shader.get_compilation_info().has_errors())
+      let quad = float_bytes([
+        -1.0, -1.0, 0.0, 0.0, 1.0, -1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, -1.0, -1.0,
+        0.0, 0.0, 1.0, 1.0, 1.0, 1.0, -1.0, 1.0, 0.0, 1.0,
+      ])
+      let vertices = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=quad.length(),
+          usage=@types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device.queue().write_buffer(buffer=vertices, offset=0, data=quad)
+      let bind_layout = device.create_bind_group_layout(
+        descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
+          @types.BindGroupLayoutEntry::new(
+            binding=0,
+            visibility=@types.ShaderStages::fragment(),
+            kind=@types.BindingLayout::Texture(
+              @types.TextureBindingLayout::new(),
+            ),
+          ),
+          @types.BindGroupLayoutEntry::new(
+            binding=1,
+            visibility=@types.ShaderStages::fragment(),
+            kind=@types.BindingLayout::Sampler(
+              @types.SamplerBindingLayout::new(
+                kind=@types.SamplerBindingType::NonFiltering,
+              ),
+            ),
+          ),
+        ]),
+      )
+      let bind_group = device.create_bind_group(
+        descriptor=@types.BindGroupDescriptor::new(layout=bind_layout.id(), entries=[
+          @types.BindGroupEntry::new(
+            binding=0,
+            resource=@types.BindingResource::TextureView(source_view.id()),
+          ),
+          @types.BindGroupEntry::new(
+            binding=1,
+            resource=@types.BindingResource::Sampler(sampler.id()),
+          ),
+        ]),
+      )
+      let layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[
+          bind_layout.id(),
+        ]),
+      )
+      let pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=@types.VertexState::new(
+            shader=shader.id(),
+            entry_point="vs_main",
+            buffers=[
+              @types.VertexBufferLayout::new(
+                array_stride=16,
+                step_mode=@types.VertexStepMode::Vertex,
+                attributes=[
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x2,
+                    offset=0,
+                    shader_location=0,
+                  ),
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x2,
+                    offset=8,
+                    shader_location=1,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      let target = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let target_view = target.create_view()
+      let encoder = device.create_command_encoder(label="sample")
+      let pass = encoder.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=target_view.id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+          ),
+        ]),
+      )
+      pass.set_pipeline(pipeline~)
+      pass.set_bind_group(index=0, bind_group~)
+      pass.set_vertex_buffer(slot=0, buffer=vertices)
+      pass.draw(arguments=@types.DrawArguments::new(vertex_count=6))
+      pass.end()
+      device.queue().submit(command_buffers=[encoder.finish()])
+      let pixels = backend.texture_bytes(target.id())
+      assert_eq(pixels.length(), 64)
+      for i in 0..<16 {
+        let base = i * 4
+        assert_eq(pixels[base].to_int(), 200)
+        assert_eq(pixels[base + 1].to_int(), 100)
+        assert_eq(pixels[base + 2].to_int(), 50)
+        assert_eq(pixels[base + 3].to_int(), 255)
+      }
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal indexed, indirect and bundled draws render expected pixels" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let wgsl =
+        #|@vertex
+        #|fn vs_main(@location(0) pos: vec2<f32>) -> @builtin(position) vec4<f32> {
+        #|  return vec4<f32>(pos, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs_main() -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(0.0, 1.0, 0.0, 1.0);
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_false(shader.get_compilation_info().has_errors())
+      let layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[]),
+      )
+      let pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=@types.VertexState::new(
+            shader=shader.id(),
+            entry_point="vs_main",
+            buffers=[
+              @types.VertexBufferLayout::new(
+                array_stride=8,
+                step_mode=@types.VertexStepMode::Vertex,
+                attributes=[
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x2,
+                    offset=0,
+                    shader_location=0,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      // Quad vertices at indices 1..4 so base_vertex=1 is exercised.
+      let vdata = float_bytes([
+        0.0, 0.0, -1.0, -1.0, 1.0, -1.0, 1.0, 1.0, -1.0, 1.0,
+      ])
+      let vertices = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=vdata.length(),
+          usage=@types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device.queue().write_buffer(buffer=vertices, offset=0, data=vdata)
+      let idata = u16_bytes([0, 1, 2, 0, 2, 3])
+      let indices = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=16,
+          usage=@types.BufferUsages::index() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device.queue().write_buffer(buffer=indices, offset=0, data=idata)
+      let indirect_buf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=20,
+          usage=@types.BufferUsages::indirect() |
+            @types.BufferUsages::copy_dst(),
+        ),
+      )
+      // DrawIndexedIndirectArguments: indexCount=6, instanceCount=1, firstIndex=0, baseVertex=1, firstInstance=0
+      device
+      .queue()
+      .write_buffer(
+        buffer=indirect_buf,
+        offset=0,
+        data=u32_bytes([6, 1, 0, 1, 0]),
+      )
+      let target = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let view = target.create_view()
+      // 1. Indexed draw via render bundle
+      let bundle_enc = device.create_render_bundle_encoder(
+        descriptor=RenderBundleEncoderDescriptor::new(color_formats=[
+          @types.TextureFormat::Rgba8unorm,
+        ]),
+      )
+      bundle_enc.set_pipeline(pipeline~)
+      bundle_enc.set_vertex_buffer(slot=0, buffer=vertices)
+      bundle_enc.set_index_buffer(
+        buffer=indices,
+        format=@types.IndexFormat::Uint16,
+      )
+      bundle_enc.draw_indexed(
+        arguments=@types.DrawIndexedArguments::new(index_count=6, base_vertex=1),
+      )
+      let bundle = bundle_enc.finish()
+      let encoder = device.create_command_encoder(label="bundle draw")
+      let pass = encoder.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=view.id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+          ),
+        ]),
+      )
+      pass.execute_bundles(bundles=[bundle])
+      pass.end()
+      device.queue().submit(command_buffers=[encoder.finish()])
+      let px1 = backend.texture_bytes(target.id())
+      assert_eq(texel_at(px1, 0), texel(0, 255, 0, 255))
+      assert_eq(texel_at(px1, 15), texel(0, 255, 0, 255))
+      // 2. Indexed indirect draw
+      let enc2 = device.create_command_encoder(label="indirect draw")
+      let pass2 = enc2.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=view.id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+          ),
+        ]),
+      )
+      pass2.set_pipeline(pipeline~)
+      pass2.set_vertex_buffer(slot=0, buffer=vertices)
+      pass2.set_index_buffer(buffer=indices, format=@types.IndexFormat::Uint16)
+      pass2.draw_indexed_indirect(buffer=indirect_buf, offset=0)
+      pass2.end()
+      device.queue().submit(command_buffers=[enc2.finish()])
+      let px2 = backend.texture_bytes(target.id())
+      assert_eq(texel_at(px2, 5), texel(0, 255, 0, 255))
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal depth testing keeps the nearer fragment" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let wgsl =
+        #|struct VsOut {
+        #|  @builtin(position) pos: vec4<f32>,
+        #|  @location(0) color: vec4<f32>,
+        #|};
+        #|@vertex
+        #|fn vs_main(@location(0) pos: vec3<f32>, @location(1) color: vec4<f32>) -> VsOut {
+        #|  var out: VsOut;
+        #|  out.pos = vec4<f32>(pos, 1.0);
+        #|  out.color = color;
+        #|  return out;
+        #|}
+        #|@fragment
+        #|fn fs_main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
+        #|  return color;
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_false(shader.get_compilation_info().has_errors())
+      let layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[]),
+      )
+      let pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=@types.VertexState::new(
+            shader=shader.id(),
+            entry_point="vs_main",
+            buffers=[
+              @types.VertexBufferLayout::new(
+                array_stride=28,
+                step_mode=@types.VertexStepMode::Vertex,
+                attributes=[
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x3,
+                    offset=0,
+                    shader_location=0,
+                  ),
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x4,
+                    offset=12,
+                    shader_location=1,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          depth_stencil=@types.DepthStencilState::new(
+            format=@types.TextureFormat::Depth32float,
+            depth_write_enabled=true,
+            depth_compare=@types.CompareFunction::Less,
+          ),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      // Draw near green triangle (z = 0.2) FIRST, then far red triangle (z = 0.8) SECOND.
+      // Depth test (Less) must reject the red triangle.
+      let verts = float_bytes([
+        -1.0, -1.0, 0.2, 0.0, 1.0, 0.0, 1.0, 3.0, -1.0, 0.2, 0.0, 1.0, 0.0, 1.0,
+        -1.0, 3.0, 0.2, 0.0, 1.0, 0.0, 1.0, -1.0, -1.0, 0.8, 1.0, 0.0, 0.0, 1.0,
+        3.0, -1.0, 0.8, 1.0, 0.0, 0.0, 1.0, -1.0, 3.0, 0.8, 1.0, 0.0, 0.0, 1.0,
+      ])
+      let vbuf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=verts.length(),
+          usage=@types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device.queue().write_buffer(buffer=vbuf, offset=0, data=verts)
+      let color_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let depth_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Depth32float,
+          usage=@types.TextureUsages::render_attachment(),
+        ),
+      )
+      let color_view = color_tex.create_view()
+      let depth_view = depth_tex.create_view()
+      let encoder = device.create_command_encoder(label="depth")
+      let pass = encoder.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(
+          color_attachments=[
+            @types.ColorAttachment::new(
+              view=color_view.id(),
+              load_op=@types.LoadOp::Clear,
+              clear_value=@types.Color::black(),
+            ),
+          ],
+          depth_stencil_attachment=@types.DepthStencilAttachment::new(
+            view=depth_view.id(),
+            depth_load_op=@types.LoadOp::Clear,
+            depth_clear_value=1.0,
+            depth_store=@types.StoreOp::Store,
+          ),
+        ),
+      )
+      pass.set_pipeline(pipeline~)
+      pass.set_vertex_buffer(slot=0, buffer=vbuf)
+      pass.draw(arguments=@types.DrawArguments::new(vertex_count=6))
+      pass.end()
+      device.queue().submit(command_buffers=[encoder.finish()])
+      let px = backend.texture_bytes(color_tex.id())
+      assert_eq(texel_at(px, 0), texel(0, 255, 0, 255))
+      assert_eq(texel_at(px, 10), texel(0, 255, 0, 255))
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal stencil test masks draws by stencil reference" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let wgsl =
+        #|@vertex
+        #|fn vs_main(@location(0) pos: vec2<f32>) -> @builtin(position) vec4<f32> {
+        #|  return vec4<f32>(pos, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs_blue() -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(0.0, 0.0, 1.0, 1.0);
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_false(shader.get_compilation_info().has_errors())
+      let layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[]),
+      )
+      let vstate = @types.VertexState::new(
+        shader=shader.id(),
+        entry_point="vs_main",
+        buffers=[
+          @types.VertexBufferLayout::new(
+            array_stride=8,
+            step_mode=@types.VertexStepMode::Vertex,
+            attributes=[
+              @types.VertexAttribute::new(
+                format=@types.VertexFormat::Float32x2,
+                offset=0,
+                shader_location=0,
+              ),
+            ],
+          ),
+        ],
+      )
+      // Pipeline 1 writes stencil=ref on left half, no color write
+      let write_face = @types.StencilFaceState::new(
+        compare=@types.CompareFunction::Always,
+        pass_op=@types.StencilOperation::Replace,
+      )
+      let mask_pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=vstate,
+          depth_stencil=@types.DepthStencilState::new(
+            format=@types.TextureFormat::Depth24plusStencil8,
+            stencil=@types.StencilState::new(front=write_face, back=write_face),
+          ),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_blue",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+                write_mask=@types.ColorWrites::none(),
+              ),
+            ],
+          ),
+        ),
+      )
+      // Pipeline 2 draws blue only where stencil == ref
+      let test_face = @types.StencilFaceState::new(
+        compare=@types.CompareFunction::Equal,
+      )
+      let draw_pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=vstate,
+          depth_stencil=@types.DepthStencilState::new(
+            format=@types.TextureFormat::Depth24plusStencil8,
+            stencil=@types.StencilState::new(front=test_face, back=test_face),
+          ),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_blue",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      // Left half quad + full screen quad
+      let verts = float_bytes([
+        -1.0, -1.0, 0.0, -1.0, 0.0, 1.0, -1.0, -1.0, 0.0, 1.0, -1.0, 1.0, -1.0, -1.0,
+        1.0, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, 1.0,
+      ])
+      let vbuf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=verts.length(),
+          usage=@types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device.queue().write_buffer(buffer=vbuf, offset=0, data=verts)
+      let color_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let ds_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Depth24plusStencil8,
+          usage=@types.TextureUsages::render_attachment(),
+        ),
+      )
+      let encoder = device.create_command_encoder(label="stencil")
+      let pass = encoder.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(
+          color_attachments=[
+            @types.ColorAttachment::new(
+              view=color_tex.create_view().id(),
+              load_op=@types.LoadOp::Clear,
+              clear_value=@types.Color::black(),
+            ),
+          ],
+          depth_stencil_attachment=@types.DepthStencilAttachment::new(
+            view=ds_tex.create_view().id(),
+            depth_load_op=@types.LoadOp::Clear,
+            depth_clear_value=1.0,
+            stencil_load_op=@types.LoadOp::Clear,
+            stencil_clear_value=0,
+          ),
+        ),
+      )
+      pass.set_vertex_buffer(slot=0, buffer=vbuf)
+      pass.set_stencil_reference(reference=7)
+      pass.set_pipeline(pipeline=mask_pipeline)
+      pass.draw(arguments=@types.DrawArguments::new(vertex_count=6))
+      pass.set_pipeline(pipeline=draw_pipeline)
+      pass.draw(
+        arguments=@types.DrawArguments::new(vertex_count=6, first_vertex=6),
+      )
+      pass.end()
+      device.queue().submit(command_buffers=[encoder.finish()])
+      let px = backend.texture_bytes(color_tex.id())
+      // Left pixels (x=0,1) should be blue; right pixels (x=2,3) remain black.
+      assert_eq(texel_at(px, 0), texel(0, 0, 255, 255))
+      assert_eq(texel_at(px, 1), texel(0, 0, 255, 255))
+      assert_eq(texel_at(px, 2), texel(0, 0, 0, 255))
+      assert_eq(texel_at(px, 3), texel(0, 0, 0, 255))
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal blending, cull mode, viewport and scissor match WebGPU" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let wgsl =
+        #|@vertex
+        #|fn vs_main(@location(0) pos: vec2<f32>) -> @builtin(position) vec4<f32> {
+        #|  return vec4<f32>(pos, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs_main() -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(1.0, 0.0, 0.0, 0.5);
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_false(shader.get_compilation_info().has_errors())
+      let layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[]),
+      )
+      let vstate = @types.VertexState::new(
+        shader=shader.id(),
+        entry_point="vs_main",
+        buffers=[
+          @types.VertexBufferLayout::new(
+            array_stride=8,
+            step_mode=@types.VertexStepMode::Vertex,
+            attributes=[
+              @types.VertexAttribute::new(
+                format=@types.VertexFormat::Float32x2,
+                offset=0,
+                shader_location=0,
+              ),
+            ],
+          ),
+        ],
+      )
+      let blend_pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=vstate,
+          primitive=@types.PrimitiveState::new(
+            front_face=@types.FrontFace::Ccw,
+            cull_mode=@types.CullMode::Back,
+          ),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+                blend=@types.BlendState::new(
+                  color=@types.BlendComponent::new(
+                    src_factor=@types.BlendFactor::Constant,
+                    dst_factor=@types.BlendFactor::OneMinusConstant,
+                    operation=@types.BlendOperation::Add,
+                  ),
+                  alpha=@types.BlendComponent::new(
+                    src_factor=@types.BlendFactor::One,
+                    dst_factor=@types.BlendFactor::Zero,
+                    operation=@types.BlendOperation::Add,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      )
+      // CCW fullscreen triangle (kept by Back cull) + CW fullscreen triangle (culled by Back cull)
+      let verts = float_bytes([
+        -1.0, -1.0, 3.0, -1.0, -1.0, 3.0, -1.0, -1.0, -1.0, 3.0, 3.0, -1.0,
+      ])
+      let vbuf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=verts.length(),
+          usage=@types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device.queue().write_buffer(buffer=vbuf, offset=0, data=verts)
+      let target = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let view = target.create_view()
+      // Draw 1: CCW with scissor (0,0,2,2) and blend constant 0.5 over blue (0,0,1,1) -> (128, 0, 128, 128)
+      let enc = device.create_command_encoder(label="blend-cull")
+      let pass = enc.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=view.id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::new(r=0.0, g=0.0, b=1.0, a=1.0),
+          ),
+        ]),
+      )
+      pass.set_pipeline(pipeline=blend_pipeline)
+      pass.set_vertex_buffer(slot=0, buffer=vbuf)
+      pass.set_viewport(
+        x=0.0,
+        y=0.0,
+        width=4.0,
+        height=4.0,
+        min_depth=0.0,
+        max_depth=1.0,
+      )
+      pass.set_scissor_rect(x=0, y=0, width=2, height=2)
+      pass.set_blend_constant(
+        color=@types.Color::new(r=0.5, g=0.5, b=0.5, a=0.5),
+      )
+      pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+      // Draw 2: CW triangle over full scissor -> must be back-face culled!
+      pass.set_scissor_rect(x=0, y=0, width=4, height=4)
+      pass.draw(
+        arguments=@types.DrawArguments::new(vertex_count=3, first_vertex=3),
+      )
+      pass.end()
+      device.queue().submit(command_buffers=[enc.finish()])
+      let px = backend.texture_bytes(target.id())
+      // Inside scissor (0,0): blended red+blue ~ (128, 0, 128)
+      let inside = texel_at(px, 0)
+      assert_true(inside[0].to_int() >= 126 && inside[0].to_int() <= 129)
+      assert_eq(inside[1].to_int(), 0)
+      assert_true(inside[2].to_int() >= 126 && inside[2].to_int() <= 129)
+      // Outside scissor (3,3): untouched clear blue (CW triangle was culled!)
+      assert_eq(texel_at(px, 15), texel(0, 0, 255, 255))
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal 4x multisample pass resolves into a single-sample texture" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let wgsl =
+        #|@vertex
+        #|fn vs_main(@builtin(vertex_index) idx: u32) -> @builtin(position) vec4<f32> {
+        #|  var x = -1.0;
+        #|  var y = -1.0;
+        #|  if (idx == 1u) { x = 3.0; }
+        #|  if (idx == 2u) { y = 3.0; }
+        #|  return vec4<f32>(x, y, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs_main() -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(0.2, 0.8, 0.4, 1.0);
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_false(shader.get_compilation_info().has_errors())
+      let layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[]),
+      )
+      let pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=@types.VertexState::new(
+            shader=shader.id(),
+            entry_point="vs_main",
+          ),
+          multisample=@types.MultisampleState::new(count=4),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      let msaa = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          sample_count=4,
+          usage=@types.TextureUsages::render_attachment(),
+        ),
+      )
+      let resolved = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let enc = device.create_command_encoder(label="msaa")
+      let pass = enc.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=msaa.create_view().id(),
+            resolve_target=resolved.create_view().id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+            store=@types.StoreOp::Discard,
+          ),
+        ]),
+      )
+      pass.set_pipeline(pipeline~)
+      pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+      pass.end()
+      device.queue().submit(command_buffers=[enc.finish()])
+      let px = backend.texture_bytes(resolved.id())
+      assert_eq(texel_at(px, 0), texel(51, 204, 102, 255))
+      assert_eq(texel_at(px, 15), texel(51, 204, 102, 255))
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal multi-group bindings, dynamic offsets, storage textures and workgroup barriers" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      // Compute shader using group 0 (dynamic uniform + storage buffer),
+      // group 1 (storage texture write), and var<workgroup> + workgroupBarrier.
+      let wgsl =
+        #|struct Params { addend: u32, _p0: u32, _p1: u32, _p2: u32 };
+        #|@group(0) @binding(0) var<uniform> params: Params;
+        #|@group(0) @binding(1) var<storage, read_write> outp: array<u32>;
+        #|@group(1) @binding(0) var img: texture_storage_2d<rgba8unorm, write>;
+        #|var<workgroup> scratch: array<u32, 4>;
+        #|@compute @workgroup_size(4)
+        #|fn main(@builtin(local_invocation_index) idx: u32) {
+        #|  scratch[idx] = idx * 10u + params.addend;
+        #|  workgroupBarrier();
+        #|  outp[idx] = scratch[3u - idx];
+        #|  textureStore(img, vec2<i32>(i32(idx), 0), vec4<f32>(1.0, 0.5, 0.25, 1.0));
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      let info = shader.get_compilation_info()
+      if info.has_errors() {
+        fail("multi-group compute shader failed: \{info.messages[0].message}")
+      }
+      let uniform_buf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=512,
+          usage=@types.BufferUsages::uniform() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      // Slot 0 (offset 0): addend = 1; Slot 1 (offset 256): addend = 5
+      device
+      .queue()
+      .write_buffer(buffer=uniform_buf, offset=0, data=u32_bytes([1, 0, 0, 0]))
+      device
+      .queue()
+      .write_buffer(
+        buffer=uniform_buf,
+        offset=256,
+        data=u32_bytes([5, 0, 0, 0]),
+      )
+      let out_buf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=16,
+          usage=@types.BufferUsages::storage() | @types.BufferUsages::copy_src(),
+        ),
+      )
+      let storage_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=1),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::storage_binding() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let indirect_buf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=12,
+          usage=@types.BufferUsages::indirect() |
+            @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device
+      .queue()
+      .write_buffer(buffer=indirect_buf, offset=0, data=u32_bytes([1, 1, 1]))
+      let bgl0 = device.create_bind_group_layout(
+        descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
+          @types.BindGroupLayoutEntry::new(
+            binding=0,
+            visibility=@types.ShaderStages::compute(),
+            kind=@types.BindingLayout::Buffer(
+              @types.BufferBindingLayout::new(
+                kind=@types.BufferBindingType::Uniform,
+                has_dynamic_offset=true,
+              ),
+            ),
+          ),
+          @types.BindGroupLayoutEntry::new(
+            binding=1,
+            visibility=@types.ShaderStages::compute(),
+            kind=@types.BindingLayout::Buffer(
+              @types.BufferBindingLayout::new(
+                kind=@types.BufferBindingType::Storage,
+              ),
+            ),
+          ),
+        ]),
+      )
+      let bgl1 = device.create_bind_group_layout(
+        descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
+          @types.BindGroupLayoutEntry::new(
+            binding=0,
+            visibility=@types.ShaderStages::compute(),
+            kind=@types.BindingLayout::StorageTexture(
+              @types.StorageTextureBindingLayout::new(
+                format=@types.TextureFormat::Rgba8unorm,
+                access=@types.StorageTextureAccess::WriteOnly,
+              ),
+            ),
+          ),
+        ]),
+      )
+      let playout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[
+          bgl0.id(),
+          bgl1.id(),
+        ]),
+      )
+      let pipeline = device.create_compute_pipeline(
+        descriptor=@types.ComputePipelineDescriptor::new(
+          shader=shader.id(),
+          entry_point="main",
+          layout=playout.id(),
+        ),
+      )
+      let bg0 = device.create_bind_group(
+        descriptor=@types.BindGroupDescriptor::new(layout=bgl0.id(), entries=[
+          @types.BindGroupEntry::new(
+            binding=0,
+            resource=@types.BindingResource::Buffer(
+              @types.BufferBinding::new(buffer=uniform_buf.id(), size=16),
+            ),
+          ),
+          @types.BindGroupEntry::new(
+            binding=1,
+            resource=@types.BindingResource::Buffer(
+              @types.BufferBinding::new(buffer=out_buf.id(), size=16),
+            ),
+          ),
+        ]),
+      )
+      let bg1 = device.create_bind_group(
+        descriptor=@types.BindGroupDescriptor::new(layout=bgl1.id(), entries=[
+          @types.BindGroupEntry::new(
+            binding=0,
+            resource=@types.BindingResource::TextureView(
+              storage_tex.create_view().id(),
+            ),
+          ),
+        ]),
+      )
+      let enc = device.create_command_encoder(label="multi-group")
+      let pass = enc.begin_compute_pass()
+      pass.set_pipeline(pipeline~)
+      pass.set_bind_group(index=0, bind_group=bg0, dynamic_offsets=[256])
+      pass.set_bind_group(index=1, bind_group=bg1)
+      pass.dispatch_workgroups_indirect(buffer=indirect_buf, offset=0)
+      pass.end()
+      device.queue().submit(command_buffers=[enc.finish()])
+      let out = backend.buffer_bytes(out_buf.id())
+      // Reversed scratch[3 - idx] with addend=5 -> [35, 25, 15, 5]
+      assert_eq(read_u32_le(out, 0), 35)
+      assert_eq(read_u32_le(out, 1), 25)
+      assert_eq(read_u32_le(out, 2), 15)
+      assert_eq(read_u32_le(out, 3), 5)
+      let texels = backend.texture_bytes(storage_tex.id())
+      for x in 0..<4 {
+        let px = texel_at(texels, x)
+        assert_eq(px[0].to_int(), 255)
+        assert_true(px[1].to_int() >= 127 && px[1].to_int() <= 128)
+        assert_true(px[2].to_int() >= 63 && px[2].to_int() <= 64)
+        assert_eq(px[3].to_int(), 255)
+      }
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal shader compilation errors report diagnostics instead of panicking" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let bad_wgsl = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(
+          source="fn broken( { not valid wgsl",
+        ),
+      )
+      assert_true(bad_wgsl.get_compilation_info().has_errors())
+      let spirv = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::spirv(
+          words=@shaders.triangle_vertex,
+        ),
+      )
+      let spirv_info = spirv.get_compilation_info()
+      assert_true(spirv_info.has_errors())
+      assert_true(spirv_info.messages[0].message.contains("SPIR-V"))
+      backend.close()
+    }
+  }
+}

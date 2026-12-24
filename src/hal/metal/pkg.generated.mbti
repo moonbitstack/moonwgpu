@@ -2,6 +2,8 @@
 package "moonbitstack/moonwgpu/hal/metal"
 
 import {
+  "moonbitstack/moonnaga",
+  "moonbitstack/moonnaga/valid",
   "moonbitstack/moonwgpu/hal",
   "moonbitstack/moonwgpu/types",
 }
@@ -24,11 +26,16 @@ pub struct Backend {
   bind_groups : Map[UInt64, @types.BindGroupDescriptor]
   pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
   compute_pipelines : Map[UInt64, ComputePipelineRecord]
+  render_pipelines : Map[UInt64, RenderPipelineRecord]
+  samplers : Map[UInt64, SamplerRecord]
   mut next_id : UInt64
 }
 pub fn Backend::available(Self) -> Bool
+pub fn Backend::buffer_bytes(Self, @types.BufferId) -> Array[Byte] raise @hal.HalError
 pub fn Backend::close(Self) -> Unit
+pub fn Backend::device_name(Self) -> String
 pub fn Backend::reason(Self) -> String
+pub fn Backend::texture_bytes(Self, @types.TextureId) -> Array[Byte] raise @hal.HalError
 pub impl @hal.Hal for Backend
 
 pub struct BufferRecord {
@@ -40,10 +47,26 @@ pub struct BufferRecord {
 pub struct ComputePipelineRecord {
   handle : Int64
   workgroup_size : Array[Int32]
+  // private fields
+}
+
+pub struct RenderPipelineRecord {
+  handle : Int64
+  bias_constant : Int32
+  bias_slope : Double
+  bias_clamp : Double
+  // private fields
+}
+
+pub struct SamplerRecord {
+  handle : Int64
+  descriptor : @types.SamplerDescriptor
 }
 
 pub struct ShaderRecord {
-  library : Int64
+  shader : @moonnaga.Module?
+  info : @valid.ModuleInfo?
+  libraries : Map[String, Int64]
   entry_names : Map[String, String]
   workgroup_sizes : Map[String, Array[Int32]]
   messages : Array[@types.CompilationMessage]
@@ -52,6 +75,7 @@ pub struct ShaderRecord {
 pub struct TextureRecord {
   handle : Int64
   descriptor : @types.TextureDescriptor
+  storage_mode : UInt64
   mut destroyed : Bool
 }
 

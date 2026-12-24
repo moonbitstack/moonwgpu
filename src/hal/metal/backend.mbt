@@ -14,6 +14,7 @@ pub struct BufferRecord {
 pub struct TextureRecord {
   handle : Int64
   descriptor : @types.TextureDescriptor
+  storage_mode : UInt64
   mut destroyed : Bool
 }
 
@@ -26,9 +27,12 @@ pub struct ViewRecord {
 }
 
 ///|
-/// A shader module translated to MSL and compiled into a Metal library.
+/// A shader module translated to MSL and compiled into one or more cached
+/// Metal libraries keyed by binding plan and override values.
 pub struct ShaderRecord {
-  library : Int64
+  shader : @moonnaga.Module?
+  info : @valid.ModuleInfo?
+  libraries : Map[String, Int64]
   entry_names : Map[String, String]
   workgroup_sizes : Map[String, Array[Int32]]
   messages : Array[@types.CompilationMessage]
@@ -39,6 +43,22 @@ pub struct ShaderRecord {
 pub struct ComputePipelineRecord {
   handle : Int64
   workgroup_size : Array[Int32]
+  priv plan : MetalBindingPlan
+}
+
+///|
+pub struct RenderPipelineRecord {
+  handle : Int64
+  bias_constant : Int32
+  bias_slope : Double
+  bias_clamp : Double
+  priv plan : MetalBindingPlan
+}
+
+///|
+pub struct SamplerRecord {
+  handle : Int64
+  descriptor : @types.SamplerDescriptor
 }
 
 ///|
@@ -56,6 +76,8 @@ pub struct Backend {
   bind_groups : Map[UInt64, @types.BindGroupDescriptor]
   pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
   compute_pipelines : Map[UInt64, ComputePipelineRecord]
+  render_pipelines : Map[UInt64, RenderPipelineRecord]
+  samplers : Map[UInt64, SamplerRecord]
   mut next_id : UInt64
 }
 
@@ -82,6 +104,8 @@ pub fn open() -> Backend {
       bind_groups: Map([]),
       pipeline_layouts: Map([]),
       compute_pipelines: Map([]),
+      render_pipelines: Map([]),
+      samplers: Map([]),
       next_id: 1UL,
     }
   }
@@ -105,6 +129,8 @@ pub fn open() -> Backend {
       bind_groups: Map([]),
       pipeline_layouts: Map([]),
       compute_pipelines: Map([]),
+      render_pipelines: Map([]),
+      samplers: Map([]),
       next_id: 1UL,
     }
   }
@@ -120,6 +146,8 @@ pub fn open() -> Backend {
     bind_groups: Map([]),
     pipeline_layouts: Map([]),
     compute_pipelines: Map([]),
+    render_pipelines: Map([]),
+    samplers: Map([]),
     next_id: 1UL,
   }
 }
@@ -141,6 +169,49 @@ pub fn Backend::reason(self : Backend) -> String {
 }
 
 ///|
+/// The name of the physical Metal device, or `""` when none is open.
+pub fn Backend::device_name(self : Backend) -> String {
+  device_name_of(self.device)
+}
+
+///|
+/// Read back the whole contents of a buffer, matching the helper on the Vulkan
+/// and GLES backends.
+pub fn Backend::buffer_bytes(
+  self : Backend,
+  id : @types.BufferId,
+) -> Array[Byte] raise @hal.HalError {
+  let record = self.buffer(id)
+  let bytes = self.read_buffer(id, 0, record.descriptor.size)
+  let out : Array[Byte] = []
+  for i in 0..<bytes.length() {
+    out.push(bytes[i])
+  }
+  out
+}
+
+///|
+/// Read back mip 0 of a texture packed row by row, matching the helper on the
+/// Vulkan and GLES backends.
+pub fn Backend::texture_bytes(
+  self : Backend,
+  id : @types.TextureId,
+) -> Array[Byte] raise @hal.HalError {
+  let record = self.texture(id)
+  let bytes = self.read_texture(
+    id,
+    @types.Origin3d::new(),
+    record.descriptor.size,
+    0,
+  )
+  let out : Array[Byte] = []
+  for i in 0..<bytes.length() {
+    out.push(bytes[i])
+  }
+  out
+}
+
+///|
 /// Release every resource and the command queue.
 pub fn Backend::close(self : Backend) -> Unit {
   if self.queue != 0L {
@@ -151,9 +222,21 @@ pub fn Backend::close(self : Backend) -> Unit {
       mtl_compute_pipeline_destroy(pipeline.handle)
     }
   }
+  for _, pipeline in self.render_pipelines {
+    if pipeline.handle != 0L {
+      mtl_render_pipeline_destroy(pipeline.handle)
+    }
+  }
+  for _, sampler in self.samplers {
+    if sampler.handle != 0L {
+      mtl_sampler_destroy(sampler.handle)
+    }
+  }
   for _, shader in self.shaders {
-    if shader.library != 0L {
-      mtl_library_destroy(shader.library)
+    for _, library in shader.libraries {
+      if library != 0L {
+        mtl_library_destroy(library)
+      }
     }
   }
   for _, buffer in self.buffers {
@@ -224,6 +307,28 @@ fn Backend::texture_for_view(
         _ => raise @hal.HalError::missing("metal texture for view \{id.raw()}")
       }
     None => raise @hal.HalError::missing("metal texture view \{id.raw()}")
+  }
+}
+
+///|
+fn Backend::view(
+  self : Backend,
+  id : @types.TextureViewId,
+) -> ViewRecord raise @hal.HalError {
+  match self.views.get(id.raw()) {
+    Some(view) => view
+    None => raise @hal.HalError::missing("metal texture view \{id.raw()}")
+  }
+}
+
+///|
+fn Backend::sampler(
+  self : Backend,
+  id : @types.SamplerId,
+) -> SamplerRecord raise @hal.HalError {
+  match self.samplers.get(id.raw()) {
+    Some(record) => record
+    None => raise @hal.HalError::missing("metal sampler \{id.raw()}")
   }
 }
 
@@ -328,6 +433,7 @@ pub impl @hal.Hal for Backend with fn create_texture(self, descriptor) -> @types
         "metal: texture format \{descriptor.format.name()} is not implemented yet",
       )
   }
+  let storage_mode = mtl_texture_storage_mode(descriptor)
   let handle = mtl_texture_create(
     self.device,
     descriptor.size.width.reinterpret_as_uint().to_uint64(),
@@ -337,8 +443,8 @@ pub impl @hal.Hal for Backend with fn create_texture(self, descriptor) -> @types
     descriptor.sample_count.reinterpret_as_uint().to_uint64(),
     format,
     mtl_texture_type(descriptor),
-    mtl_texture_usage(descriptor.usage),
-    0UL,
+    mtl_texture_usage(descriptor),
+    storage_mode,
   )
   if handle == 0L {
     let detail = last_mtl_error()
@@ -351,7 +457,7 @@ pub impl @hal.Hal for Backend with fn create_texture(self, descriptor) -> @types
     )
   }
   let id = self.allocate()
-  self.textures[id] = { handle, descriptor, destroyed: false, }
+  self.textures[id] = { handle, descriptor, storage_mode, destroyed: false, }
   @types.TextureId::from_raw(id)
 }
 
@@ -383,23 +489,13 @@ pub impl @hal.Hal for Backend with fn create_texture_view(
 ) -> @types.TextureViewId raise @hal.HalError {
   self.require_available()
   let record = self.texture(texture)
-  let format = match descriptor.format {
-    Some(format) =>
-      match mtl_pixel_format(format) {
-        Some(format) => format
-        None =>
-          raise @hal.HalError::unsupported(
-            "metal: texture view format \{format.name()} is not implemented",
-          )
-      }
+  let format = match
+    mtl_view_pixel_format(record.descriptor.format, descriptor) {
+    Some(format) => format
     None =>
-      match mtl_pixel_format(record.descriptor.format) {
-        Some(format) => format
-        None =>
-          raise @hal.HalError::unsupported(
-            "metal: texture view format is not implemented",
-          )
-      }
+      raise @hal.HalError::unsupported(
+        "metal: texture view format is not implemented",
+      )
   }
   let dimension = match descriptor.dimension {
     Some(dimension) => dimension
@@ -419,14 +515,27 @@ pub impl @hal.Hal for Backend with fn create_texture_view(
   let mip_count = descriptor.mip_level_count.unwrap_or(
     record.descriptor.mip_level_count - base_mip,
   )
+  let total_slices = match record.descriptor.dimension {
+    @types.TextureDimension::D1 | @types.TextureDimension::D3 => 1
+    @types.TextureDimension::D2 => record.descriptor.size.depth_or_array_layers
+  }
   let base_slice = descriptor.base_array_layer
-  let slice_count = descriptor.array_layer_count.unwrap_or(
-    record.descriptor.size.depth_or_array_layers - base_slice,
-  )
+  let slice_count = match descriptor.array_layer_count {
+    Some(count) => count
+    None =>
+      match dimension {
+        @types.TextureViewDimension::D1
+        | @types.TextureViewDimension::D2
+        | @types.TextureViewDimension::D3 => 1
+        @types.TextureViewDimension::Cube => 6
+        @types.TextureViewDimension::D2Array
+        | @types.TextureViewDimension::CubeArray => total_slices - base_slice
+      }
+  }
   let handle = mtl_texture_view_create(
     record.handle,
     format,
-    mtl_view_type(dimension),
+    mtl_view_type(dimension, sample_count=record.descriptor.sample_count),
     base_mip.reinterpret_as_uint().to_uint64(),
     mip_count.reinterpret_as_uint().to_uint64(),
     base_slice.reinterpret_as_uint().to_uint64(),
@@ -448,37 +557,38 @@ pub impl @hal.Hal for Backend with fn create_texture_view(
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_sampler(self, _descriptor) -> @types.SamplerId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_sampler(self, descriptor) -> @types.SamplerId raise @hal.HalError {
   self.require_available()
-  raise @hal.HalError::unsupported("metal: samplers are not implemented yet")
-}
-
-///|
-fn msl_entry_name(index : Int32) -> String {
-  "mwg_entry_" + index.to_string()
-}
-
-///|
-fn rename_msl_entries(
-  source : String,
-  shader : @moonnaga.Module,
-) -> (String, Map[String, String]) {
-  let entry_names : Map[String, String] = Map([])
-  let mut out = source
-  for index, entry in shader.entry_points {
-    let new_name = msl_entry_name(index)
-    entry_names[entry.name] = new_name
-    for qualifier in ["kernel", "vertex", "fragment"] {
-      let declaration = qualifier + " void " + entry.name + "("
-      if out.contains(declaration) {
-        out = out.replace(
-          old=declaration,
-          new=qualifier + " void " + new_name + "(",
-        )
-      }
-    }
+  let compare = match descriptor.compare {
+    Some(compare) => mtl_compare_function(compare)
+    None => -1
   }
-  (out, entry_names)
+  let handle = mtl_sampler_create(
+    self.device,
+    mtl_address_mode(descriptor.address_mode_u),
+    mtl_address_mode(descriptor.address_mode_v),
+    mtl_address_mode(descriptor.address_mode_w),
+    mtl_filter_mode(descriptor.mag_filter),
+    mtl_filter_mode(descriptor.min_filter),
+    mtl_mip_filter(descriptor.mipmap_filter),
+    descriptor.lod_min_clamp,
+    descriptor.lod_max_clamp,
+    descriptor.max_anisotropy,
+    compare,
+  )
+  if handle == 0L {
+    let detail = last_mtl_error()
+    raise @hal.HalError::failed(
+      if detail.is_empty() {
+        "metal: failed to create a sampler"
+      } else {
+        detail
+      },
+    )
+  }
+  let id = self.allocate()
+  self.samplers[id] = { handle, descriptor, }
+  @types.SamplerId::from_raw(id)
 }
 
 ///|
@@ -490,7 +600,9 @@ fn Backend::shader_error(
   line_pos~ : Int32 = 1,
 ) -> @types.ShaderModuleId {
   self.shaders[id] = {
-    library: 0L,
+    shader: None,
+    info: None,
+    libraries: Map([]),
     entry_names: Map([]),
     workgroup_sizes: Map([]),
     messages: [
@@ -503,6 +615,52 @@ fn Backend::shader_error(
     ],
   }
   @types.ShaderModuleId::from_raw(id)
+}
+
+///|
+fn Backend::library_for_plan(
+  self : Backend,
+  record : ShaderRecord,
+  plan : MetalBindingPlan,
+  overrides : Map[String, Double],
+) -> Int64 raise @hal.HalError {
+  let (shader, info) = match (record.shader, record.info) {
+    (Some(shader), Some(info)) => (shader, info)
+    _ =>
+      raise @hal.HalError::failed(
+        if record.messages.is_empty() {
+          "metal: shader module has compilation errors"
+        } else {
+          record.messages[0].message
+        },
+      )
+  }
+  let key = plan_cache_key(shader, plan, overrides)
+  match record.libraries.get(key) {
+    Some(library) if library != 0L => return library
+    _ => ()
+  }
+  let output = write_msl_with_plan(shader, info, plan, overrides) catch {
+    MslError::Unsupported(message) => raise @hal.HalError::unsupported(message)
+  }
+  let source_bytes = @utf8.encode(output.source)
+  let library = mtl_library_create(
+    self.device,
+    source_bytes,
+    source_bytes.length().reinterpret_as_uint().to_uint64(),
+  )
+  if library == 0L {
+    let detail = last_mtl_error()
+    raise @hal.HalError::failed(
+      if detail.is_empty() {
+        "metal: failed to compile the shader library"
+      } else {
+        detail
+      },
+    )
+  }
+  record.libraries[key] = library
+  library
 }
 
 ///|
@@ -529,32 +687,18 @@ pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> 
             Err(e) =>
               return self.shader_error(id, e.message + " (" + e.subject + ")")
             Ok(info) => {
-              for variable in shader.global_variables.iter() {
-                match (variable.space, variable.binding) {
-                  (@moonnaga.AddressSpace::Storage(_), Some(binding)) =>
-                    if binding.group != 0 {
-                      return self.shader_error(
-                        id, "metal: only bind group 0 storage buffers are implemented",
-                      )
-                    }
-                  (@moonnaga.AddressSpace::Uniform, Some(binding)) =>
-                    if binding.group != 0 {
-                      return self.shader_error(
-                        id, "metal: only bind group 0 uniform buffers are implemented",
-                      )
-                    }
-                  _ => ()
-                }
+              let default_plan = default_binding_plan([shader])
+              let empty_overrides : Map[String, Double] = Map([])
+              let generated : Result[MslOutput, String] = Ok(
+                write_msl_with_plan(shader, info, default_plan, empty_overrides),
+              ) catch {
+                MslError::Unsupported(message) => Err(message)
               }
-              let msl = @compile.write_msl(shader, info)
-              let (renamed, entry_names) = rename_msl_entries(msl, shader)
-              let workgroup_sizes : Map[String, Array[Int32]] = Map([])
-              for entry in shader.entry_points {
-                if entry.stage == @moonnaga.ShaderStage::Compute {
-                  workgroup_sizes[entry.name] = entry.workgroup_size
-                }
+              let output = match generated {
+                Ok(output) => output
+                Err(message) => return self.shader_error(id, message)
               }
-              let source_bytes = @utf8.encode(renamed)
+              let source_bytes = @utf8.encode(output.source)
               let library = mtl_library_create(
                 self.device,
                 source_bytes,
@@ -571,10 +715,14 @@ pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> 
                   },
                 )
               }
+              let libraries : Map[String, Int64] = Map([])
+              libraries[plan_cache_key(shader, default_plan, empty_overrides)] = library
               self.shaders[id] = {
-                library,
-                entry_names,
-                workgroup_sizes,
+                shader: Some(shader),
+                info: Some(info),
+                libraries,
+                entry_names: output.entry_names,
+                workgroup_sizes: output.workgroup_sizes,
                 messages: [],
               }
             }
@@ -595,20 +743,6 @@ pub impl @hal.Hal for Backend with fn compilation_info(self, id) {
 ///|
 pub impl @hal.Hal for Backend with fn create_bind_group_layout(self, descriptor) -> @types.BindGroupLayoutId raise @hal.HalError {
   self.require_available()
-  for entry in descriptor.entries {
-    match entry.kind {
-      @types.BindingLayout::Buffer(layout) =>
-        if layout.has_dynamic_offset {
-          raise @hal.HalError::unsupported(
-            "metal: dynamic buffer offsets are not implemented yet",
-          )
-        }
-      _ =>
-        raise @hal.HalError::unsupported(
-          "metal: only buffer bindings are implemented yet",
-        )
-    }
-  }
   let id = self.allocate()
   self.bind_group_layouts[id] = descriptor
   @types.BindGroupLayoutId::from_raw(id)
@@ -626,10 +760,12 @@ pub impl @hal.Hal for Backend with fn create_bind_group(self, descriptor) -> @ty
     match entry.resource {
       @types.BindingResource::Buffer(binding) =>
         self.buffer(binding.buffer) |> ignore
-      _ =>
-        raise @hal.HalError::unsupported(
-          "metal: only buffer bindings are implemented yet",
-        )
+      @types.BindingResource::Sampler(sampler) =>
+        self.sampler(sampler) |> ignore
+      @types.BindingResource::TextureView(view) => {
+        self.view(view) |> ignore
+        self.texture_for_view(view) |> ignore
+      }
     }
   }
   let id = self.allocate()
@@ -651,47 +787,284 @@ pub impl @hal.Hal for Backend with fn create_pipeline_layout(self, descriptor) -
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_render_pipeline(self, _descriptor) -> @types.RenderPipelineId raise @hal.HalError {
-  self.require_available()
-  raise @hal.HalError::unsupported(
-    "metal: render pipelines are not implemented yet",
+
+///|
+fn render_pipeline_stream(
+  descriptor : @types.RenderPipelineDescriptor,
+) -> Array[Int32] raise @hal.HalError {
+  let stream : Array[Int32] = []
+  stream.push(mtl_primitive_topology(descriptor.primitive.topology))
+  stream.push(mtl_front_face(descriptor.primitive.front_face))
+  stream.push(mtl_cull_mode(descriptor.primitive.cull_mode))
+  stream.push(if descriptor.primitive.unclipped_depth { 1 } else { 0 })
+  stream.push(descriptor.vertex.buffers.length())
+  for buffer in descriptor.vertex.buffers {
+    stream.push(buffer.array_stride)
+    stream.push(
+      match buffer.step_mode {
+        @types.VertexStepMode::Vertex => 0
+        @types.VertexStepMode::Instance => 1
+      },
+    )
+    stream.push(buffer.attributes.length())
+    for attribute in buffer.attributes {
+      stream.push(attribute.shader_location)
+      stream.push(mtl_vertex_format(attribute.format).to_int())
+      stream.push(attribute.offset)
+    }
+  }
+  let targets = match descriptor.fragment {
+    Some(fragment) => fragment.targets
+    None => []
+  }
+  stream.push(targets.length())
+  for target in targets {
+    let pixel_format = match mtl_pixel_format(target.format) {
+      Some(format) => format.to_int()
+      None =>
+        raise @hal.HalError::unsupported(
+          "metal: colour target format \{target.format.name()} is not implemented",
+        )
+    }
+    stream.push(pixel_format)
+    match target.blend {
+      Some(blend) => {
+        stream.push(1)
+        stream.push(mtl_blend_factor(blend.color.src_factor))
+        stream.push(mtl_blend_factor(blend.color.dst_factor))
+        stream.push(mtl_blend_operation(blend.color.operation))
+        stream.push(mtl_blend_factor(blend.alpha.src_factor))
+        stream.push(mtl_blend_factor(blend.alpha.dst_factor))
+        stream.push(mtl_blend_operation(blend.alpha.operation))
+      }
+      None => {
+        stream.push(0)
+        stream.push(1)
+        stream.push(0)
+        stream.push(0)
+        stream.push(1)
+        stream.push(0)
+        stream.push(0)
+      }
+    }
+    stream.push(mtl_write_mask(target.write_mask))
+  }
+  match descriptor.depth_stencil {
+    Some(state) => {
+      let format = match mtl_pixel_format(state.format) {
+        Some(format) => format.to_int()
+        None =>
+          raise @hal.HalError::unsupported(
+            "metal: depth-stencil format \{state.format.name()} is not implemented",
+          )
+      }
+      let info = state.format.info()
+      let has_depth = info.aspect == @types.FormatAspect::DepthOnly ||
+        info.aspect == @types.FormatAspect::DepthStencil
+      let has_stencil = info.aspect == @types.FormatAspect::StencilOnly ||
+        info.aspect == @types.FormatAspect::DepthStencil
+      stream.push(1)
+      stream.push(if has_depth { format } else { 0 })
+      stream.push(if has_stencil { format } else { 0 })
+      stream.push(if state.depth_write_enabled { 1 } else { 0 })
+      stream.push(mtl_compare_function(state.depth_compare))
+      stream.push(mtl_compare_function(state.stencil.front.compare))
+      stream.push(mtl_stencil_operation(state.stencil.front.fail_op))
+      stream.push(mtl_stencil_operation(state.stencil.front.depth_fail_op))
+      stream.push(mtl_stencil_operation(state.stencil.front.pass_op))
+      stream.push(mtl_compare_function(state.stencil.back.compare))
+      stream.push(mtl_stencil_operation(state.stencil.back.fail_op))
+      stream.push(mtl_stencil_operation(state.stencil.back.depth_fail_op))
+      stream.push(mtl_stencil_operation(state.stencil.back.pass_op))
+      stream.push(state.stencil.read_mask)
+      stream.push(state.stencil.write_mask)
+    }
+    None => {
+      stream.push(0)
+      stream.push(0)
+      stream.push(0)
+      stream.push(0)
+      stream.push(7)
+      stream.push(7)
+      stream.push(0)
+      stream.push(0)
+      stream.push(0)
+      stream.push(7)
+      stream.push(0)
+      stream.push(0)
+      stream.push(0)
+      stream.push(0xff)
+      stream.push(0xff)
+    }
+  }
+  stream.push(descriptor.multisample.count)
+  stream.push(
+    if descriptor.multisample.alpha_to_coverage_enabled {
+      1
+    } else {
+      0
+    },
   )
+  stream
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_compute_pipeline(self, descriptor) -> @types.ComputePipelineId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_render_pipeline(self, descriptor) -> @types.RenderPipelineId raise @hal.HalError {
   self.require_available()
-  if !descriptor.constants.is_empty() {
-    raise @hal.HalError::unsupported(
-      "metal: pipeline constant overrides are not implemented yet",
-    )
-  }
-  let shader = match self.shaders.get(descriptor.shader.raw()) {
-    Some(shader) if shader.library != 0L => shader
-    Some(_) =>
-      raise @hal.HalError::failed("metal: shader module has compilation errors")
+  let vertex = match self.shaders.get(descriptor.vertex.shader.raw()) {
+    Some(shader) if shader.shader is Some(_) => shader
+    Some(shader) =>
+      raise @hal.HalError::failed(
+        if shader.messages.is_empty() {
+          "metal: vertex shader module has errors"
+        } else {
+          shader.messages[0].message
+        },
+      )
     None =>
       raise @hal.HalError::missing(
-        "metal shader module \{descriptor.shader.raw()}",
+        "metal vertex shader \{descriptor.vertex.shader.raw()}",
       )
   }
-  match descriptor.layout {
-    Some(layout_id) => {
-      let layout = match self.pipeline_layouts.get(layout_id.raw()) {
-        Some(layout) => layout
+  let vertex_entry = match
+    vertex.entry_names.get(descriptor.vertex.entry_point) {
+    Some(name) => name
+    None =>
+      raise @hal.HalError::missing(
+        "metal vertex entry point \{descriptor.vertex.entry_point}",
+      )
+  }
+  let mut fragment_record : ShaderRecord? = None
+  let mut fragment_entry = ""
+  match descriptor.fragment {
+    Some(fragment) => {
+      let shader = match self.shaders.get(fragment.shader.raw()) {
+        Some(shader) if shader.shader is Some(_) => shader
+        Some(shader) =>
+          raise @hal.HalError::failed(
+            if shader.messages.is_empty() {
+              "metal: fragment shader module has errors"
+            } else {
+              shader.messages[0].message
+            },
+          )
+        None =>
+          raise @hal.HalError::missing(
+            "metal fragment shader \{fragment.shader.raw()}",
+          )
+      }
+      fragment_entry = match shader.entry_names.get(fragment.entry_point) {
+        Some(name) => name
+        None =>
+          raise @hal.HalError::missing(
+            "metal fragment entry point \{fragment.entry_point}",
+          )
+      }
+      fragment_record = Some(shader)
+    }
+    None => ()
+  }
+  let plan = match descriptor.layout {
+    Some(layout_id) =>
+      match self.pipeline_layouts.get(layout_id.raw()) {
+        Some(layout) => build_binding_plan(layout, self.bind_group_layouts)
         None =>
           raise @hal.HalError::missing(
             "metal pipeline layout \{layout_id.raw()}",
           )
       }
-      if layout.bind_group_layouts.length() > 1 {
-        raise @hal.HalError::unsupported(
-          "metal: compute pipelines with more than one bind group are not implemented yet",
-        )
+    None => {
+      let modules : Array[@moonnaga.Module] = [vertex.shader.unwrap()]
+      match fragment_record {
+        Some(frag) => modules.push(frag.shader.unwrap())
+        None => ()
       }
+      default_binding_plan(modules)
     }
-    None => ()
   }
+  let empty_overrides : Map[String, Double] = Map([])
+  let vertex_library = self.library_for_plan(vertex, plan, empty_overrides)
+  let fragment_library = match fragment_record {
+    Some(frag) => self.library_for_plan(frag, plan, empty_overrides)
+    None => 0L
+  }
+  let stream = render_pipeline_stream(descriptor)
+  let vertex_bytes = @utf8.encode(vertex_entry)
+  let fragment_bytes = @utf8.encode(fragment_entry)
+  let handle = mtl_render_pipeline_create(
+    self.device,
+    vertex_library,
+    vertex_bytes,
+    vertex_bytes.length().reinterpret_as_uint().to_uint64(),
+    fragment_library,
+    fragment_bytes,
+    if fragment_library == 0L {
+      0UL
+    } else {
+      fragment_bytes.length().reinterpret_as_uint().to_uint64()
+    },
+    FixedArray::from_array(stream),
+    stream.length(),
+  )
+  if handle == 0L {
+    let detail = last_mtl_error()
+    raise @hal.HalError::failed(
+      if detail.is_empty() {
+        "metal: failed to create the render pipeline"
+      } else {
+        detail
+      },
+    )
+  }
+  let id = self.allocate()
+  let bias = match descriptor.depth_stencil {
+    Some(state) => state.bias
+    None => @types.DepthBiasState::new()
+  }
+  self.render_pipelines[id] = {
+    handle,
+    bias_constant: bias.constant,
+    bias_slope: bias.slope_scale,
+    bias_clamp: bias.clamp,
+    plan,
+  }
+  @types.RenderPipelineId::from_raw(id)
+}
+
+///|
+pub impl @hal.Hal for Backend with fn create_compute_pipeline(self, descriptor) -> @types.ComputePipelineId raise @hal.HalError {
+  self.require_available()
+  let shader = match self.shaders.get(descriptor.shader.raw()) {
+    Some(shader) if shader.shader is Some(_) => shader
+    Some(shader) =>
+      raise @hal.HalError::failed(
+        if shader.messages.is_empty() {
+          "metal: shader module has compilation errors"
+        } else {
+          shader.messages[0].message
+        },
+      )
+    None =>
+      raise @hal.HalError::missing(
+        "metal shader module \{descriptor.shader.raw()}",
+      )
+  }
+  let plan = match descriptor.layout {
+    Some(layout_id) =>
+      match self.pipeline_layouts.get(layout_id.raw()) {
+        Some(layout) => build_binding_plan(layout, self.bind_group_layouts)
+        None =>
+          raise @hal.HalError::missing(
+            "metal pipeline layout \{layout_id.raw()}",
+          )
+      }
+    None => default_binding_plan([shader.shader.unwrap()])
+  }
+  let overrides : Map[String, Double] = Map([])
+  for entry in descriptor.constants {
+    overrides[entry.0] = entry.1
+  }
+  let library = self.library_for_plan(shader, plan, overrides)
   let entry_name = match shader.entry_names.get(descriptor.entry_point) {
     Some(name) => name
     None =>
@@ -702,7 +1075,7 @@ pub impl @hal.Hal for Backend with fn create_compute_pipeline(self, descriptor) 
   let entry_bytes = @utf8.encode(entry_name)
   let handle = mtl_compute_pipeline_create(
     self.device,
-    shader.library,
+    library,
     entry_bytes,
     entry_bytes.length().reinterpret_as_uint().to_uint64(),
   )
@@ -725,7 +1098,7 @@ pub impl @hal.Hal for Backend with fn create_compute_pipeline(self, descriptor) 
         "metal: compute entry point has no workgroup size",
       )
   }
-  self.compute_pipelines[id] = { handle, workgroup_size, }
+  self.compute_pipelines[id] = { handle, workgroup_size, plan, }
   @types.ComputePipelineId::from_raw(id)
 }
 
@@ -795,26 +1168,52 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         }
         let image_bytes = row_bytes *
           copy.source.layout.rows_per_image.unwrap_or(copy.copy_size.height)
-        if mtl_blit_copy_buffer_to_texture(
-            self.queue,
-            buffer.handle,
-            copy.source.layout.offset.reinterpret_as_uint().to_uint64(),
-            row_bytes.reinterpret_as_uint().to_uint64(),
-            image_bytes.reinterpret_as_uint().to_uint64(),
-            copy.copy_size.width.reinterpret_as_uint().to_uint64(),
-            copy.copy_size.height.reinterpret_as_uint().to_uint64(),
-            copy.copy_size.depth_or_array_layers
-            .reinterpret_as_uint()
-            .to_uint64(),
-            texture.handle,
-            copy.destination.origin.z.reinterpret_as_uint().to_uint64(),
-            copy.destination.mip_level.reinterpret_as_uint().to_uint64(),
-            copy.destination.origin.x.reinterpret_as_uint().to_uint64(),
-            copy.destination.origin.y.reinterpret_as_uint().to_uint64(),
-            0UL,
-          ) ==
-          0 {
-          raise @hal.HalError::failed(last_mtl_error())
+        if texture.descriptor.dimension == @types.TextureDimension::D3 {
+          if mtl_blit_copy_buffer_to_texture(
+              self.queue,
+              buffer.handle,
+              copy.source.layout.offset.reinterpret_as_uint().to_uint64(),
+              row_bytes.reinterpret_as_uint().to_uint64(),
+              image_bytes.reinterpret_as_uint().to_uint64(),
+              copy.copy_size.width.reinterpret_as_uint().to_uint64(),
+              copy.copy_size.height.reinterpret_as_uint().to_uint64(),
+              copy.copy_size.depth_or_array_layers
+              .reinterpret_as_uint()
+              .to_uint64(),
+              texture.handle,
+              0UL,
+              copy.destination.mip_level.reinterpret_as_uint().to_uint64(),
+              copy.destination.origin.x.reinterpret_as_uint().to_uint64(),
+              copy.destination.origin.y.reinterpret_as_uint().to_uint64(),
+              copy.destination.origin.z.reinterpret_as_uint().to_uint64(),
+            ) ==
+            0 {
+            raise @hal.HalError::failed(last_mtl_error())
+          }
+        } else {
+          for layer in 0..<copy.copy_size.depth_or_array_layers {
+            let offset = copy.source.layout.offset + layer * image_bytes
+            let slice = copy.destination.origin.z + layer
+            if mtl_blit_copy_buffer_to_texture(
+                self.queue,
+                buffer.handle,
+                offset.reinterpret_as_uint().to_uint64(),
+                row_bytes.reinterpret_as_uint().to_uint64(),
+                image_bytes.reinterpret_as_uint().to_uint64(),
+                copy.copy_size.width.reinterpret_as_uint().to_uint64(),
+                copy.copy_size.height.reinterpret_as_uint().to_uint64(),
+                1UL,
+                texture.handle,
+                slice.reinterpret_as_uint().to_uint64(),
+                copy.destination.mip_level.reinterpret_as_uint().to_uint64(),
+                copy.destination.origin.x.reinterpret_as_uint().to_uint64(),
+                copy.destination.origin.y.reinterpret_as_uint().to_uint64(),
+                0UL,
+              ) ==
+              0 {
+              raise @hal.HalError::failed(last_mtl_error())
+            }
+          }
         }
       }
       @types.Command::CopyTextureToBuffer(copy) => {
@@ -829,53 +1228,124 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
           copy.destination.layout.rows_per_image.unwrap_or(
             copy.copy_size.height,
           )
-        if mtl_blit_copy_texture_to_buffer(
-            self.queue,
-            texture.handle,
-            copy.source.origin.z.reinterpret_as_uint().to_uint64(),
-            copy.source.mip_level.reinterpret_as_uint().to_uint64(),
-            copy.source.origin.x.reinterpret_as_uint().to_uint64(),
-            copy.source.origin.y.reinterpret_as_uint().to_uint64(),
-            0UL,
-            copy.copy_size.width.reinterpret_as_uint().to_uint64(),
-            copy.copy_size.height.reinterpret_as_uint().to_uint64(),
-            copy.copy_size.depth_or_array_layers
-            .reinterpret_as_uint()
-            .to_uint64(),
-            buffer.handle,
-            copy.destination.layout.offset.reinterpret_as_uint().to_uint64(),
-            row_bytes.reinterpret_as_uint().to_uint64(),
-            image_bytes.reinterpret_as_uint().to_uint64(),
-          ) ==
-          0 {
-          raise @hal.HalError::failed(last_mtl_error())
+        if texture.descriptor.dimension == @types.TextureDimension::D3 {
+          if mtl_blit_copy_texture_to_buffer(
+              self.queue,
+              texture.handle,
+              0UL,
+              copy.source.mip_level.reinterpret_as_uint().to_uint64(),
+              copy.source.origin.x.reinterpret_as_uint().to_uint64(),
+              copy.source.origin.y.reinterpret_as_uint().to_uint64(),
+              copy.source.origin.z.reinterpret_as_uint().to_uint64(),
+              copy.copy_size.width.reinterpret_as_uint().to_uint64(),
+              copy.copy_size.height.reinterpret_as_uint().to_uint64(),
+              copy.copy_size.depth_or_array_layers
+              .reinterpret_as_uint()
+              .to_uint64(),
+              buffer.handle,
+              copy.destination.layout.offset.reinterpret_as_uint().to_uint64(),
+              row_bytes.reinterpret_as_uint().to_uint64(),
+              image_bytes.reinterpret_as_uint().to_uint64(),
+            ) ==
+            0 {
+            raise @hal.HalError::failed(last_mtl_error())
+          }
+        } else {
+          for layer in 0..<copy.copy_size.depth_or_array_layers {
+            let offset = copy.destination.layout.offset + layer * image_bytes
+            let slice = copy.source.origin.z + layer
+            if mtl_blit_copy_texture_to_buffer(
+                self.queue,
+                texture.handle,
+                slice.reinterpret_as_uint().to_uint64(),
+                copy.source.mip_level.reinterpret_as_uint().to_uint64(),
+                copy.source.origin.x.reinterpret_as_uint().to_uint64(),
+                copy.source.origin.y.reinterpret_as_uint().to_uint64(),
+                0UL,
+                copy.copy_size.width.reinterpret_as_uint().to_uint64(),
+                copy.copy_size.height.reinterpret_as_uint().to_uint64(),
+                1UL,
+                buffer.handle,
+                offset.reinterpret_as_uint().to_uint64(),
+                row_bytes.reinterpret_as_uint().to_uint64(),
+                image_bytes.reinterpret_as_uint().to_uint64(),
+              ) ==
+              0 {
+              raise @hal.HalError::failed(last_mtl_error())
+            }
+          }
         }
       }
       @types.Command::CopyTextureToTexture(copy) => {
         let source = self.texture(copy.source.texture)
         let destination = self.texture(copy.destination.texture)
-        if mtl_blit_copy_texture_to_texture(
-            self.queue,
-            source.handle,
-            copy.source.origin.z.reinterpret_as_uint().to_uint64(),
-            copy.source.mip_level.reinterpret_as_uint().to_uint64(),
-            copy.source.origin.x.reinterpret_as_uint().to_uint64(),
-            copy.source.origin.y.reinterpret_as_uint().to_uint64(),
-            0UL,
-            destination.handle,
-            copy.destination.origin.z.reinterpret_as_uint().to_uint64(),
-            copy.destination.mip_level.reinterpret_as_uint().to_uint64(),
-            copy.destination.origin.x.reinterpret_as_uint().to_uint64(),
-            copy.destination.origin.y.reinterpret_as_uint().to_uint64(),
-            0UL,
-            copy.copy_size.width.reinterpret_as_uint().to_uint64(),
-            copy.copy_size.height.reinterpret_as_uint().to_uint64(),
-            copy.copy_size.depth_or_array_layers
-            .reinterpret_as_uint()
-            .to_uint64(),
-          ) ==
-          0 {
-          raise @hal.HalError::failed(last_mtl_error())
+        let src_3d = source.descriptor.dimension == @types.TextureDimension::D3
+        let dst_3d = destination.descriptor.dimension ==
+          @types.TextureDimension::D3
+        if src_3d && dst_3d {
+          if mtl_blit_copy_texture_to_texture(
+              self.queue,
+              source.handle,
+              0UL,
+              copy.source.mip_level.reinterpret_as_uint().to_uint64(),
+              copy.source.origin.x.reinterpret_as_uint().to_uint64(),
+              copy.source.origin.y.reinterpret_as_uint().to_uint64(),
+              copy.source.origin.z.reinterpret_as_uint().to_uint64(),
+              destination.handle,
+              0UL,
+              copy.destination.mip_level.reinterpret_as_uint().to_uint64(),
+              copy.destination.origin.x.reinterpret_as_uint().to_uint64(),
+              copy.destination.origin.y.reinterpret_as_uint().to_uint64(),
+              copy.destination.origin.z.reinterpret_as_uint().to_uint64(),
+              copy.copy_size.width.reinterpret_as_uint().to_uint64(),
+              copy.copy_size.height.reinterpret_as_uint().to_uint64(),
+              copy.copy_size.depth_or_array_layers
+              .reinterpret_as_uint()
+              .to_uint64(),
+            ) ==
+            0 {
+            raise @hal.HalError::failed(last_mtl_error())
+          }
+        } else {
+          for layer in 0..<copy.copy_size.depth_or_array_layers {
+            let src_slice = if src_3d {
+              0
+            } else {
+              copy.source.origin.z + layer
+            }
+            let src_z = if src_3d { copy.source.origin.z + layer } else { 0 }
+            let dst_slice = if dst_3d {
+              0
+            } else {
+              copy.destination.origin.z + layer
+            }
+            let dst_z = if dst_3d {
+              copy.destination.origin.z + layer
+            } else {
+              0
+            }
+            if mtl_blit_copy_texture_to_texture(
+                self.queue,
+                source.handle,
+                src_slice.reinterpret_as_uint().to_uint64(),
+                copy.source.mip_level.reinterpret_as_uint().to_uint64(),
+                copy.source.origin.x.reinterpret_as_uint().to_uint64(),
+                copy.source.origin.y.reinterpret_as_uint().to_uint64(),
+                src_z.reinterpret_as_uint().to_uint64(),
+                destination.handle,
+                dst_slice.reinterpret_as_uint().to_uint64(),
+                copy.destination.mip_level.reinterpret_as_uint().to_uint64(),
+                copy.destination.origin.x.reinterpret_as_uint().to_uint64(),
+                copy.destination.origin.y.reinterpret_as_uint().to_uint64(),
+                dst_z.reinterpret_as_uint().to_uint64(),
+                copy.copy_size.width.reinterpret_as_uint().to_uint64(),
+                copy.copy_size.height.reinterpret_as_uint().to_uint64(),
+                1UL,
+              ) ==
+              0 {
+              raise @hal.HalError::failed(last_mtl_error())
+            }
+          }
         }
       }
       @types.Command::ClearTexture(clear) => {
@@ -883,57 +1353,46 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         let row_bytes = texture.descriptor.format.bytes_per_row(
           width=clear.size.width,
         )
-        if mtl_blit_clear_texture(
-            self.queue,
-            texture.handle,
-            clear.mip_level.reinterpret_as_uint().to_uint64(),
-            clear.origin.z.reinterpret_as_uint().to_uint64(),
-            clear.origin.x.reinterpret_as_uint().to_uint64(),
-            clear.origin.y.reinterpret_as_uint().to_uint64(),
-            0UL,
-            clear.size.width.reinterpret_as_uint().to_uint64(),
-            clear.size.height.reinterpret_as_uint().to_uint64(),
-            clear.size.depth_or_array_layers.reinterpret_as_uint().to_uint64(),
-            row_bytes.reinterpret_as_uint().to_uint64(),
-          ) ==
-          0 {
-          raise @hal.HalError::failed(last_mtl_error())
+        if texture.descriptor.dimension == @types.TextureDimension::D3 {
+          if mtl_blit_clear_texture(
+              self.queue,
+              texture.handle,
+              clear.mip_level.reinterpret_as_uint().to_uint64(),
+              0UL,
+              clear.origin.x.reinterpret_as_uint().to_uint64(),
+              clear.origin.y.reinterpret_as_uint().to_uint64(),
+              clear.origin.z.reinterpret_as_uint().to_uint64(),
+              clear.size.width.reinterpret_as_uint().to_uint64(),
+              clear.size.height.reinterpret_as_uint().to_uint64(),
+              clear.size.depth_or_array_layers.reinterpret_as_uint().to_uint64(),
+              row_bytes.reinterpret_as_uint().to_uint64(),
+            ) ==
+            0 {
+            raise @hal.HalError::failed(last_mtl_error())
+          }
+        } else {
+          for layer in 0..<clear.size.depth_or_array_layers {
+            let slice = clear.origin.z + layer
+            if mtl_blit_clear_texture(
+                self.queue,
+                texture.handle,
+                clear.mip_level.reinterpret_as_uint().to_uint64(),
+                slice.reinterpret_as_uint().to_uint64(),
+                clear.origin.x.reinterpret_as_uint().to_uint64(),
+                clear.origin.y.reinterpret_as_uint().to_uint64(),
+                0UL,
+                clear.size.width.reinterpret_as_uint().to_uint64(),
+                clear.size.height.reinterpret_as_uint().to_uint64(),
+                1UL,
+                row_bytes.reinterpret_as_uint().to_uint64(),
+              ) ==
+              0 {
+              raise @hal.HalError::failed(last_mtl_error())
+            }
+          }
         }
       }
-      @types.Command::RenderPass(pass) => {
-        if pass.color_attachments.is_empty() || !pass.commands.is_empty() {
-          raise @hal.HalError::unsupported(
-            "metal: only clear-only render passes are implemented",
-          )
-        }
-        if pass.color_attachments.length() > 1 {
-          raise @hal.HalError::unsupported(
-            "metal: multiple color attachments are not implemented yet",
-          )
-        }
-        let attachment = pass.color_attachments[0]
-        match attachment.load_op {
-          @types.LoadOp::Clear => ()
-          @types.LoadOp::Load =>
-            raise @hal.HalError::unsupported(
-              "metal: render passes without a clear are not implemented yet",
-            )
-        }
-        let texture = self.texture_for_view(attachment.view)
-        if mtl_clear_texture_render(
-            self.queue,
-            texture.handle,
-            attachment.clear_value.r,
-            attachment.clear_value.g,
-            attachment.clear_value.b,
-            attachment.clear_value.a,
-            0UL,
-            0UL,
-          ) ==
-          0 {
-          raise @hal.HalError::failed(last_mtl_error())
-        }
-      }
+      @types.Command::RenderPass(pass) => self.submit_render_pass(pass)
       @types.Command::ComputePass(pass) => self.submit_compute_pass(pass)
       _ =>
         raise @hal.HalError::unsupported(
@@ -944,6 +1403,665 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
   if mtl_command_end(self.queue) == 0 {
     raise @hal.HalError::failed(last_mtl_error())
   }
+}
+
+///|
+priv struct RenderEncodingState {
+  mut pipeline : RenderPipelineRecord?
+  bound_groups : Map[Int32, @types.SetBindGroup]
+  mut bindings_dirty : Bool
+  immediates : FixedArray[Byte]
+  mut immediates_len : Int32
+  mut immediates_dirty : Bool
+  mut index_buffer : Int64?
+  mut index_format : @types.IndexFormat
+  mut index_offset : UInt64
+}
+
+///|
+fn dynamic_offsets_map(
+  plan : MetalBindingPlan,
+  group_index : Int32,
+  dynamic_offsets : Array[Int32],
+) -> Map[Int32, Int32] {
+  let out : Map[Int32, Int32] = Map([])
+  match plan.dynamic_bindings.get(group_index) {
+    Some(bindings) =>
+      for i, binding in bindings {
+        if i < dynamic_offsets.length() {
+          out[binding] = dynamic_offsets[i]
+        }
+      }
+    None => ()
+  }
+  out
+}
+
+///|
+fn Backend::flush_render_bindings(
+  self : Backend,
+  state : RenderEncodingState,
+) -> Unit raise @hal.HalError {
+  if state.immediates_dirty && state.immediates_len > 0 {
+    let slice : Array[Byte] = []
+    for i in 0..<state.immediates_len {
+      slice.push(state.immediates[i])
+    }
+    let data = Bytes::from_array(slice)
+    let slot = mtl_immediates_slot.reinterpret_as_uint().to_uint64()
+    if mtl_render_set_bytes(
+        self.queue,
+        1,
+        data,
+        data.length().reinterpret_as_uint().to_uint64(),
+        slot,
+      ) ==
+      0 ||
+      mtl_render_set_bytes(
+        self.queue,
+        0,
+        data,
+        data.length().reinterpret_as_uint().to_uint64(),
+        slot,
+      ) ==
+      0 {
+      raise @hal.HalError::failed(last_mtl_error())
+    }
+    state.immediates_dirty = false
+  }
+  if !state.bindings_dirty {
+    return
+  }
+  let pipeline = match state.pipeline {
+    Some(pipeline) => pipeline
+    None => return
+  }
+  let plan = pipeline.plan
+  for _, group in state.bound_groups {
+    let bind_group = match self.bind_groups.get(group.group.raw()) {
+      Some(bind_group) => bind_group
+      None =>
+        raise @hal.HalError::missing("metal bind group \{group.group.raw()}")
+    }
+    let dyn_offsets = dynamic_offsets_map(
+      plan,
+      group.index,
+      group.dynamic_offsets,
+    )
+    for entry in bind_group.entries {
+      let key = binding_key(group.index, entry.binding)
+      let vis = plan.visibilities
+        .get(key)
+        .unwrap_or(
+          @types.ShaderStages::vertex() | @types.ShaderStages::fragment(),
+        )
+      let for_vertex = vis.contains(@types.ShaderStages::vertex())
+      let for_fragment = vis.contains(@types.ShaderStages::fragment())
+      match entry.resource {
+        @types.BindingResource::Buffer(binding) =>
+          match plan.buffer_slots.get(key) {
+            Some(slot) => {
+              let buffer = self.buffer(binding.buffer)
+              let offset = (binding.offset +
+                dyn_offsets.get(entry.binding).unwrap_or(0))
+                .reinterpret_as_uint()
+                .to_uint64()
+              let slot_u64 = slot.reinterpret_as_uint().to_uint64()
+              if for_vertex &&
+                mtl_render_set_buffer(
+                  self.queue,
+                  1,
+                  buffer.handle,
+                  offset,
+                  slot_u64,
+                ) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+              if for_fragment &&
+                mtl_render_set_buffer(
+                  self.queue,
+                  0,
+                  buffer.handle,
+                  offset,
+                  slot_u64,
+                ) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+            }
+            None => ()
+          }
+        @types.BindingResource::TextureView(view_id) =>
+          match plan.texture_slots.get(key) {
+            Some(slot) => {
+              let view = self.view(view_id)
+              self.texture_for_view(view_id) |> ignore
+              let slot_u64 = slot.reinterpret_as_uint().to_uint64()
+              if for_vertex &&
+                mtl_render_set_texture(self.queue, 1, view.handle, slot_u64) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+              if for_fragment &&
+                mtl_render_set_texture(self.queue, 0, view.handle, slot_u64) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+            }
+            None => ()
+          }
+        @types.BindingResource::Sampler(sampler_id) =>
+          match plan.sampler_slots.get(key) {
+            Some(slot) => {
+              let sampler = self.sampler(sampler_id)
+              let slot_u64 = slot.reinterpret_as_uint().to_uint64()
+              if for_vertex &&
+                mtl_render_set_sampler(self.queue, 1, sampler.handle, slot_u64) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+              if for_fragment &&
+                mtl_render_set_sampler(self.queue, 0, sampler.handle, slot_u64) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+            }
+            None => ()
+          }
+      }
+    }
+  }
+  state.bindings_dirty = false
+}
+
+///|
+fn write_immediates_bytes(
+  staging : FixedArray[Byte],
+  current_len : Int32,
+  immediates : @types.SetImmediates,
+) -> Int32 raise @hal.HalError {
+  let end = immediates.range_offset + immediates.data.length()
+  if immediates.range_offset < 0 || end > staging.length() {
+    raise @hal.HalError::unsupported(
+      "metal: immediates range \{immediates.range_offset}..\{end} exceeds 128 bytes",
+    )
+  }
+  for i in 0..<immediates.data.length() {
+    staging[immediates.range_offset + i] = immediates.data[i]
+  }
+  if end > current_len {
+    end
+  } else {
+    current_len
+  }
+}
+
+///|
+fn Backend::encode_render_command(
+  self : Backend,
+  command : @types.RenderCommand,
+  state : RenderEncodingState,
+) -> Unit raise @hal.HalError {
+  match command {
+    @types.RenderCommand::SetPipeline(id) => {
+      let pipeline = match self.render_pipelines.get(id.raw()) {
+        Some(pipeline) => pipeline
+        None =>
+          raise @hal.HalError::missing("metal render pipeline \{id.raw()}")
+      }
+      if mtl_render_set_pipeline(self.queue, pipeline.handle) == 0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+      if mtl_render_set_depth_bias(
+          self.queue,
+          pipeline.bias_constant.to_double(),
+          pipeline.bias_slope,
+          pipeline.bias_clamp,
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+      state.pipeline = Some(pipeline)
+      state.bindings_dirty = true
+    }
+    @types.RenderCommand::SetBindGroup(group) => {
+      state.bound_groups[group.index] = group
+      state.bindings_dirty = true
+    }
+    @types.RenderCommand::SetImmediates(imm) => {
+      state.immediates_len = write_immediates_bytes(
+        state.immediates,
+        state.immediates_len,
+        imm,
+      )
+      state.immediates_dirty = true
+    }
+    @types.RenderCommand::SetVertexBuffer(binding) => {
+      let buffer = self.buffer(binding.buffer)
+      if mtl_render_set_vertex_buffer(
+          self.queue,
+          buffer.handle,
+          binding.offset.reinterpret_as_uint().to_uint64(),
+          mtl_vertex_buffer_slot(binding.slot).reinterpret_as_uint().to_uint64(),
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
+    @types.RenderCommand::SetIndexBuffer(binding) => {
+      let buffer = self.buffer(binding.buffer)
+      state.index_buffer = Some(buffer.handle)
+      state.index_format = binding.format
+      state.index_offset = binding.offset.reinterpret_as_uint().to_uint64()
+    }
+    @types.RenderCommand::Draw(arguments) => {
+      self.flush_render_bindings(state)
+      if mtl_render_draw(
+          self.queue,
+          arguments.vertex_count.reinterpret_as_uint().to_uint64(),
+          arguments.instance_count.reinterpret_as_uint().to_uint64(),
+          arguments.first_vertex.reinterpret_as_uint().to_uint64(),
+          arguments.first_instance.reinterpret_as_uint().to_uint64(),
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
+    @types.RenderCommand::DrawIndexed(arguments) => {
+      self.flush_render_bindings(state)
+      let index_buffer = match state.index_buffer {
+        Some(handle) => handle
+        None =>
+          raise @hal.HalError::failed(
+            "metal: drawIndexed without an index buffer",
+          )
+      }
+      if mtl_render_draw_indexed(
+          self.queue,
+          arguments.index_count.reinterpret_as_uint().to_uint64(),
+          arguments.instance_count.reinterpret_as_uint().to_uint64(),
+          arguments.first_index.reinterpret_as_uint().to_uint64(),
+          arguments.base_vertex,
+          arguments.first_instance.reinterpret_as_uint().to_uint64(),
+          index_buffer,
+          mtl_index_type(state.index_format),
+          state.index_offset,
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
+    @types.RenderCommand::DrawIndirect(indirect) => {
+      self.flush_render_bindings(state)
+      let buffer = self.buffer(indirect.buffer)
+      if mtl_render_draw_indirect(
+          self.queue,
+          buffer.handle,
+          indirect.offset.reinterpret_as_uint().to_uint64(),
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
+    @types.RenderCommand::DrawIndexedIndirect(indirect) => {
+      self.flush_render_bindings(state)
+      let buffer = self.buffer(indirect.buffer)
+      let index_buffer = match state.index_buffer {
+        Some(handle) => handle
+        None =>
+          raise @hal.HalError::failed(
+            "metal: drawIndexedIndirect without an index buffer",
+          )
+      }
+      if mtl_render_draw_indexed_indirect(
+          self.queue,
+          index_buffer,
+          state.index_offset,
+          mtl_index_type(state.index_format),
+          buffer.handle,
+          indirect.offset.reinterpret_as_uint().to_uint64(),
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
+    @types.RenderCommand::SetViewport(viewport) =>
+      if mtl_render_set_viewport(
+          self.queue,
+          viewport.x,
+          viewport.y,
+          viewport.width,
+          viewport.height,
+          viewport.min_depth,
+          viewport.max_depth,
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    @types.RenderCommand::SetScissorRect(rect) =>
+      if mtl_render_set_scissor(
+          self.queue,
+          rect.x.reinterpret_as_uint().to_uint64(),
+          rect.y.reinterpret_as_uint().to_uint64(),
+          rect.width.reinterpret_as_uint().to_uint64(),
+          rect.height.reinterpret_as_uint().to_uint64(),
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    @types.RenderCommand::SetBlendConstant(color) =>
+      if mtl_render_set_blend_color(
+          self.queue,
+          color.r,
+          color.g,
+          color.b,
+          color.a,
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    @types.RenderCommand::SetStencilReference(reference) =>
+      if mtl_render_set_stencil_reference(self.queue, reference) == 0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    @types.RenderCommand::BeginOcclusionQuery(_)
+    | @types.RenderCommand::EndOcclusionQuery =>
+      raise @hal.HalError::unsupported(
+        "metal: occlusion queries are not implemented yet",
+      )
+    @types.RenderCommand::WriteTimestamp(_) =>
+      raise @hal.HalError::unsupported(
+        "metal: render timestamp writes are not implemented yet",
+      )
+    @types.RenderCommand::ExecuteBundles(bundles) =>
+      for bundle in bundles {
+        for inner in bundle.commands {
+          self.encode_render_command(inner, state)
+        }
+      }
+    @types.RenderCommand::InsertDebugMarker(_)
+    | @types.RenderCommand::PushDebugGroup(_)
+    | @types.RenderCommand::PopDebugGroup => ()
+  }
+}
+
+///|
+fn Backend::submit_render_pass(
+  self : Backend,
+  pass : @types.RenderPassCommand,
+) -> Unit raise @hal.HalError {
+  if pass.timestamp_writes is Some(_) {
+    raise @hal.HalError::unsupported(
+      "metal: render timestamp writes are not implemented yet",
+    )
+  }
+  if pass.occlusion_query_set is Some(_) {
+    raise @hal.HalError::unsupported(
+      "metal: occlusion query sets are not implemented yet",
+    )
+  }
+  let pass_handle = mtl_render_pass_create()
+  if pass_handle == 0L {
+    raise @hal.HalError::failed(last_mtl_error())
+  }
+  let mut pass_alive = true
+  errdefer (if pass_alive { mtl_render_pass_destroy(pass_handle) })
+  let mut width = 0
+  let mut height = 0
+  for index, attachment in pass.color_attachments {
+    let view = self.view(attachment.view)
+    let texture = self.texture_for_view(attachment.view)
+    if index == 0 {
+      let size = texture.descriptor.size.physical_size(
+        mip_level=view.descriptor.base_mip_level,
+        format=texture.descriptor.format,
+      )
+      width = size.width
+      height = size.height
+    }
+    let (resolve_handle, resolve_level, resolve_slice) = match
+      attachment.resolve_target {
+      Some(target) => {
+        let resolve = self.view(target)
+        self.texture_for_view(target) |> ignore
+        (resolve.handle, 0UL, 0UL)
+      }
+      None => (0L, 0UL, 0UL)
+    }
+    let load_action = match attachment.load_op {
+      @types.LoadOp::Clear => 2
+      @types.LoadOp::Load => 1
+    }
+    let store_action = match attachment.store {
+      @types.StoreOp::Store => 1
+      @types.StoreOp::Discard => 0
+    }
+    if mtl_render_pass_set_color(
+        pass_handle,
+        index,
+        view.handle,
+        0UL,
+        0UL,
+        load_action,
+        store_action,
+        attachment.clear_value.r,
+        attachment.clear_value.g,
+        attachment.clear_value.b,
+        attachment.clear_value.a,
+        resolve_handle,
+        resolve_level,
+        resolve_slice,
+      ) ==
+      0 {
+      raise @hal.HalError::failed(last_mtl_error())
+    }
+  }
+  match pass.depth_stencil_attachment {
+    Some(attachment) => {
+      let view = self.view(attachment.view)
+      let texture = self.texture_for_view(attachment.view)
+      if pass.color_attachments.is_empty() {
+        let size = texture.descriptor.size.physical_size(
+          mip_level=view.descriptor.base_mip_level,
+          format=texture.descriptor.format,
+        )
+        width = size.width
+        height = size.height
+      }
+      let aspect = texture.descriptor.format.info().aspect
+      let has_depth = aspect == @types.FormatAspect::DepthOnly ||
+        aspect == @types.FormatAspect::DepthStencil
+      let has_stencil = aspect == @types.FormatAspect::StencilOnly ||
+        aspect == @types.FormatAspect::DepthStencil
+      let depth_load = match attachment.depth_load_op {
+        @types.LoadOp::Clear => 2
+        @types.LoadOp::Load => 1
+      }
+      let depth_store = match attachment.depth_store {
+        @types.StoreOp::Store => 1
+        @types.StoreOp::Discard => 0
+      }
+      let stencil_load = match attachment.stencil_load_op {
+        @types.LoadOp::Clear => 2
+        @types.LoadOp::Load => 1
+      }
+      let stencil_store = match attachment.stencil_store {
+        @types.StoreOp::Store => 1
+        @types.StoreOp::Discard => 0
+      }
+      if mtl_render_pass_set_depth(
+          pass_handle,
+          view.handle,
+          0UL,
+          0UL,
+          if has_depth {
+            1
+          } else {
+            0
+          },
+          if has_stencil {
+            1
+          } else {
+            0
+          },
+          depth_load,
+          depth_store,
+          attachment.depth_clear_value,
+          stencil_load,
+          stencil_store,
+          attachment.stencil_clear_value,
+        ) ==
+        0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
+    None => ()
+  }
+  if mtl_render_begin(
+      self.queue,
+      pass_handle,
+      width.reinterpret_as_uint().to_uint64(),
+      height.reinterpret_as_uint().to_uint64(),
+    ) ==
+    0 {
+    raise @hal.HalError::failed(last_mtl_error())
+  }
+  pass_alive = false
+  let state : RenderEncodingState = {
+    pipeline: None,
+    bound_groups: Map([]),
+    bindings_dirty: false,
+    immediates: FixedArray::make(128, b'\x00'),
+    immediates_len: 0,
+    immediates_dirty: false,
+    index_buffer: None,
+    index_format: @types.IndexFormat::Uint16,
+    index_offset: 0UL,
+  }
+  for command in pass.commands {
+    self.encode_render_command(command, state)
+  }
+  if mtl_render_end(self.queue) == 0 {
+    raise @hal.HalError::failed(last_mtl_error())
+  }
+}
+
+///|
+priv struct ComputeEncodingState {
+  mut pipeline : ComputePipelineRecord?
+  bound_groups : Map[Int32, @types.SetBindGroup]
+  mut bindings_dirty : Bool
+  immediates : FixedArray[Byte]
+  mut immediates_len : Int32
+  mut immediates_dirty : Bool
+}
+
+///|
+fn Backend::flush_compute_bindings(
+  self : Backend,
+  state : ComputeEncodingState,
+) -> Unit raise @hal.HalError {
+  if state.immediates_dirty && state.immediates_len > 0 {
+    let slice : Array[Byte] = []
+    for i in 0..<state.immediates_len {
+      slice.push(state.immediates[i])
+    }
+    let data = Bytes::from_array(slice)
+    if mtl_compute_set_bytes(
+        self.queue,
+        data,
+        data.length().reinterpret_as_uint().to_uint64(),
+        mtl_immediates_slot.reinterpret_as_uint().to_uint64(),
+      ) ==
+      0 {
+      raise @hal.HalError::failed(last_mtl_error())
+    }
+    state.immediates_dirty = false
+  }
+  if !state.bindings_dirty {
+    return
+  }
+  let pipeline = match state.pipeline {
+    Some(pipeline) => pipeline
+    None => return
+  }
+  let plan = pipeline.plan
+  for _, group in state.bound_groups {
+    let bind_group = match self.bind_groups.get(group.group.raw()) {
+      Some(bind_group) => bind_group
+      None =>
+        raise @hal.HalError::missing("metal bind group \{group.group.raw()}")
+    }
+    let dyn_offsets = dynamic_offsets_map(
+      plan,
+      group.index,
+      group.dynamic_offsets,
+    )
+    for entry in bind_group.entries {
+      let key = binding_key(group.index, entry.binding)
+      let vis = plan.visibilities
+        .get(key)
+        .unwrap_or(@types.ShaderStages::compute())
+      if !vis.contains(@types.ShaderStages::compute()) {
+        continue
+      }
+      match entry.resource {
+        @types.BindingResource::Buffer(binding) =>
+          match plan.buffer_slots.get(key) {
+            Some(slot) => {
+              let buffer = self.buffer(binding.buffer)
+              let offset = (binding.offset +
+                dyn_offsets.get(entry.binding).unwrap_or(0))
+                .reinterpret_as_uint()
+                .to_uint64()
+              if mtl_compute_set_buffer(
+                  self.queue,
+                  buffer.handle,
+                  offset,
+                  slot.reinterpret_as_uint().to_uint64(),
+                ) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+            }
+            None => ()
+          }
+        @types.BindingResource::TextureView(view_id) =>
+          match plan.texture_slots.get(key) {
+            Some(slot) => {
+              let view = self.view(view_id)
+              self.texture_for_view(view_id) |> ignore
+              if mtl_compute_set_texture(
+                  self.queue,
+                  view.handle,
+                  slot.reinterpret_as_uint().to_uint64(),
+                ) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+            }
+            None => ()
+          }
+        @types.BindingResource::Sampler(sampler_id) =>
+          match plan.sampler_slots.get(key) {
+            Some(slot) => {
+              let sampler = self.sampler(sampler_id)
+              if mtl_compute_set_sampler(
+                  self.queue,
+                  sampler.handle,
+                  slot.reinterpret_as_uint().to_uint64(),
+                ) ==
+                0 {
+                raise @hal.HalError::failed(last_mtl_error())
+              }
+            }
+            None => ()
+          }
+      }
+    }
+  }
+  state.bindings_dirty = false
 }
 
 ///|
@@ -959,7 +2077,14 @@ fn Backend::submit_compute_pass(
   if mtl_compute_begin(self.queue) == 0 {
     raise @hal.HalError::failed(last_mtl_error())
   }
-  let mut pipeline : ComputePipelineRecord? = None
+  let state : ComputeEncodingState = {
+    pipeline: None,
+    bound_groups: Map([]),
+    bindings_dirty: false,
+    immediates: FixedArray::make(128, b'\x00'),
+    immediates_len: 0,
+    immediates_dirty: false,
+  }
   for command in pass.commands {
     match command {
       @types.ComputeCommand::SetPipeline(id) => {
@@ -971,55 +2096,22 @@ fn Backend::submit_compute_pass(
         if mtl_compute_set_pipeline(self.queue, record.handle) == 0 {
           raise @hal.HalError::failed(last_mtl_error())
         }
-        pipeline = Some(record)
+        state.pipeline = Some(record)
+        state.bindings_dirty = true
       }
       @types.ComputeCommand::SetBindGroup(group) => {
-        if group.index != 0 {
-          raise @hal.HalError::unsupported(
-            "metal: only bind group 0 is implemented yet",
-          )
-        }
-        if !group.dynamic_offsets.is_empty() {
-          raise @hal.HalError::unsupported(
-            "metal: dynamic buffer offsets are not implemented yet",
-          )
-        }
-        let bind_group = match self.bind_groups.get(group.group.raw()) {
-          Some(bind_group) => bind_group
-          None =>
-            raise @hal.HalError::missing(
-              "metal bind group \{group.group.raw()}",
-            )
-        }
-        for entry in bind_group.entries {
-          match entry.resource {
-            @types.BindingResource::Buffer(binding) => {
-              let buffer = self.buffer(binding.buffer)
-              if mtl_compute_set_buffer(
-                  self.queue,
-                  buffer.handle,
-                  binding.offset.reinterpret_as_uint().to_uint64(),
-                  entry.binding.reinterpret_as_uint().to_uint64(),
-                ) ==
-                0 {
-                raise @hal.HalError::failed(last_mtl_error())
-              }
-            }
-            _ =>
-              raise @hal.HalError::unsupported(
-                "metal: only buffer bindings are implemented yet",
-              )
-          }
-        }
+        state.bound_groups[group.index] = group
+        state.bindings_dirty = true
       }
       @types.ComputeCommand::DispatchWorkgroups(arguments) => {
-        let current = match pipeline {
+        let current = match state.pipeline {
           Some(record) => record
           None =>
             raise @hal.HalError::failed(
               "metal: dispatch without a compute pipeline",
             )
         }
+        self.flush_compute_bindings(state)
         if mtl_compute_dispatch(
             self.queue,
             arguments.x.reinterpret_as_uint().to_uint64(),
@@ -1036,14 +2128,36 @@ fn Backend::submit_compute_pass(
       @types.ComputeCommand::InsertDebugMarker(_)
       | @types.ComputeCommand::PushDebugGroup(_)
       | @types.ComputeCommand::PopDebugGroup => ()
-      @types.ComputeCommand::SetImmediates(_) =>
-        raise @hal.HalError::unsupported(
-          "metal: compute immediates are not implemented yet",
+      @types.ComputeCommand::SetImmediates(imm) => {
+        state.immediates_len = write_immediates_bytes(
+          state.immediates,
+          state.immediates_len,
+          imm,
         )
-      @types.ComputeCommand::DispatchWorkgroupsIndirect(_) =>
-        raise @hal.HalError::unsupported(
-          "metal: indirect compute dispatch is not implemented yet",
-        )
+        state.immediates_dirty = true
+      }
+      @types.ComputeCommand::DispatchWorkgroupsIndirect(indirect) => {
+        let current = match state.pipeline {
+          Some(record) => record
+          None =>
+            raise @hal.HalError::failed(
+              "metal: indirect dispatch without a compute pipeline",
+            )
+        }
+        self.flush_compute_bindings(state)
+        let buffer = self.buffer(indirect.buffer)
+        if mtl_compute_dispatch_indirect(
+            self.queue,
+            buffer.handle,
+            indirect.offset.reinterpret_as_uint().to_uint64(),
+            current.workgroup_size[0].reinterpret_as_uint().to_uint64(),
+            current.workgroup_size[1].reinterpret_as_uint().to_uint64(),
+            current.workgroup_size[2].reinterpret_as_uint().to_uint64(),
+          ) ==
+          0 {
+          raise @hal.HalError::failed(last_mtl_error())
+        }
+      }
       @types.ComputeCommand::WriteTimestamp(_) =>
         raise @hal.HalError::unsupported(
           "metal: compute timestamp writes are not implemented yet",
@@ -1079,30 +2193,96 @@ pub impl @hal.Hal for Backend with fn read_texture(
   self.require_available()
   self.wait_now()
   let record = self.texture(id)
+  let info = record.descriptor.format.info()
   let row_bytes = record.descriptor.format.bytes_per_row(width=size.width)
-  let image_bytes = row_bytes * size.height
+  let block_rows = (size.height + info.block_height - 1) / info.block_height
+  let image_bytes = row_bytes * block_rows
   let total = image_bytes * size.depth_or_array_layers
-  let out = FixedArray::make(total, b'\x00')
-  if mtl_texture_read(
-      record.handle,
-      mip_level.reinterpret_as_uint().to_uint64(),
-      0UL,
-      origin.x.reinterpret_as_uint().to_uint64(),
-      origin.y.reinterpret_as_uint().to_uint64(),
-      origin.z.reinterpret_as_uint().to_uint64(),
-      size.width.reinterpret_as_uint().to_uint64(),
-      size.height.reinterpret_as_uint().to_uint64(),
-      size.depth_or_array_layers.reinterpret_as_uint().to_uint64(),
-      out,
-      row_bytes.reinterpret_as_uint().to_uint64(),
-      image_bytes.reinterpret_as_uint().to_uint64(),
-    ) ==
-    0 {
-    raise @hal.HalError::failed(last_mtl_error())
-  }
   let packed : Array[Byte] = []
-  for i in 0..<total {
-    packed.push(out[i])
+  let use_blit = record.storage_mode != 0UL
+  if record.descriptor.dimension == @types.TextureDimension::D3 {
+    let out = FixedArray::make(total, b'\x00')
+    let ok = if use_blit {
+      mtl_texture_read_blit(
+        self.queue,
+        record.handle,
+        mip_level.reinterpret_as_uint().to_uint64(),
+        0UL,
+        origin.x.reinterpret_as_uint().to_uint64(),
+        origin.y.reinterpret_as_uint().to_uint64(),
+        origin.z.reinterpret_as_uint().to_uint64(),
+        size.width.reinterpret_as_uint().to_uint64(),
+        size.height.reinterpret_as_uint().to_uint64(),
+        size.depth_or_array_layers.reinterpret_as_uint().to_uint64(),
+        out,
+        row_bytes.reinterpret_as_uint().to_uint64(),
+        image_bytes.reinterpret_as_uint().to_uint64(),
+      )
+    } else {
+      mtl_texture_read(
+        record.handle,
+        mip_level.reinterpret_as_uint().to_uint64(),
+        0UL,
+        origin.x.reinterpret_as_uint().to_uint64(),
+        origin.y.reinterpret_as_uint().to_uint64(),
+        origin.z.reinterpret_as_uint().to_uint64(),
+        size.width.reinterpret_as_uint().to_uint64(),
+        size.height.reinterpret_as_uint().to_uint64(),
+        size.depth_or_array_layers.reinterpret_as_uint().to_uint64(),
+        out,
+        row_bytes.reinterpret_as_uint().to_uint64(),
+        image_bytes.reinterpret_as_uint().to_uint64(),
+      )
+    }
+    if ok == 0 {
+      raise @hal.HalError::failed(last_mtl_error())
+    }
+    for i in 0..<total {
+      packed.push(out[i])
+    }
+  } else {
+    let slice_buf = FixedArray::make(image_bytes, b'\x00')
+    for layer in 0..<size.depth_or_array_layers {
+      let slice = origin.z + layer
+      let ok = if use_blit {
+        mtl_texture_read_blit(
+          self.queue,
+          record.handle,
+          mip_level.reinterpret_as_uint().to_uint64(),
+          slice.reinterpret_as_uint().to_uint64(),
+          origin.x.reinterpret_as_uint().to_uint64(),
+          origin.y.reinterpret_as_uint().to_uint64(),
+          0UL,
+          size.width.reinterpret_as_uint().to_uint64(),
+          size.height.reinterpret_as_uint().to_uint64(),
+          1UL,
+          slice_buf,
+          row_bytes.reinterpret_as_uint().to_uint64(),
+          image_bytes.reinterpret_as_uint().to_uint64(),
+        )
+      } else {
+        mtl_texture_read(
+          record.handle,
+          mip_level.reinterpret_as_uint().to_uint64(),
+          slice.reinterpret_as_uint().to_uint64(),
+          origin.x.reinterpret_as_uint().to_uint64(),
+          origin.y.reinterpret_as_uint().to_uint64(),
+          0UL,
+          size.width.reinterpret_as_uint().to_uint64(),
+          size.height.reinterpret_as_uint().to_uint64(),
+          1UL,
+          slice_buf,
+          row_bytes.reinterpret_as_uint().to_uint64(),
+          image_bytes.reinterpret_as_uint().to_uint64(),
+        )
+      }
+      if ok == 0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+      for i in 0..<image_bytes {
+        packed.push(slice_buf[i])
+      }
+    }
   }
   Bytes::from_array(packed)
 }
@@ -1118,24 +2298,92 @@ pub impl @hal.Hal for Backend with fn write_texture(
 ) -> Unit raise @hal.HalError {
   self.require_available()
   let record = self.texture(id)
+  let info = record.descriptor.format.info()
   let row_bytes = record.descriptor.format.bytes_per_row(width=size.width)
-  let image_bytes = row_bytes * size.height
-  if mtl_texture_write(
-      record.handle,
-      mip_level.reinterpret_as_uint().to_uint64(),
-      0UL,
-      origin.x.reinterpret_as_uint().to_uint64(),
-      origin.y.reinterpret_as_uint().to_uint64(),
-      origin.z.reinterpret_as_uint().to_uint64(),
-      size.width.reinterpret_as_uint().to_uint64(),
-      size.height.reinterpret_as_uint().to_uint64(),
-      size.depth_or_array_layers.reinterpret_as_uint().to_uint64(),
-      data,
-      row_bytes.reinterpret_as_uint().to_uint64(),
-      image_bytes.reinterpret_as_uint().to_uint64(),
-    ) ==
-    0 {
-    raise @hal.HalError::failed(last_mtl_error())
+  let block_rows = (size.height + info.block_height - 1) / info.block_height
+  let image_bytes = row_bytes * block_rows
+  let use_blit = record.storage_mode != 0UL
+  if record.descriptor.dimension == @types.TextureDimension::D3 {
+    let ok = if use_blit {
+      mtl_texture_write_blit(
+        self.queue,
+        record.handle,
+        mip_level.reinterpret_as_uint().to_uint64(),
+        0UL,
+        origin.x.reinterpret_as_uint().to_uint64(),
+        origin.y.reinterpret_as_uint().to_uint64(),
+        origin.z.reinterpret_as_uint().to_uint64(),
+        size.width.reinterpret_as_uint().to_uint64(),
+        size.height.reinterpret_as_uint().to_uint64(),
+        size.depth_or_array_layers.reinterpret_as_uint().to_uint64(),
+        data,
+        row_bytes.reinterpret_as_uint().to_uint64(),
+        image_bytes.reinterpret_as_uint().to_uint64(),
+      )
+    } else {
+      mtl_texture_write(
+        record.handle,
+        mip_level.reinterpret_as_uint().to_uint64(),
+        0UL,
+        origin.x.reinterpret_as_uint().to_uint64(),
+        origin.y.reinterpret_as_uint().to_uint64(),
+        origin.z.reinterpret_as_uint().to_uint64(),
+        size.width.reinterpret_as_uint().to_uint64(),
+        size.height.reinterpret_as_uint().to_uint64(),
+        size.depth_or_array_layers.reinterpret_as_uint().to_uint64(),
+        data,
+        row_bytes.reinterpret_as_uint().to_uint64(),
+        image_bytes.reinterpret_as_uint().to_uint64(),
+      )
+    }
+    if ok == 0 {
+      raise @hal.HalError::failed(last_mtl_error())
+    }
+  } else {
+    for layer in 0..<size.depth_or_array_layers {
+      let slice = origin.z + layer
+      let slice_data = if size.depth_or_array_layers == 1 {
+        data
+      } else {
+        let start = layer * image_bytes
+        data[start:start + image_bytes].to_owned()
+      }
+      let ok = if use_blit {
+        mtl_texture_write_blit(
+          self.queue,
+          record.handle,
+          mip_level.reinterpret_as_uint().to_uint64(),
+          slice.reinterpret_as_uint().to_uint64(),
+          origin.x.reinterpret_as_uint().to_uint64(),
+          origin.y.reinterpret_as_uint().to_uint64(),
+          0UL,
+          size.width.reinterpret_as_uint().to_uint64(),
+          size.height.reinterpret_as_uint().to_uint64(),
+          1UL,
+          slice_data,
+          row_bytes.reinterpret_as_uint().to_uint64(),
+          image_bytes.reinterpret_as_uint().to_uint64(),
+        )
+      } else {
+        mtl_texture_write(
+          record.handle,
+          mip_level.reinterpret_as_uint().to_uint64(),
+          slice.reinterpret_as_uint().to_uint64(),
+          origin.x.reinterpret_as_uint().to_uint64(),
+          origin.y.reinterpret_as_uint().to_uint64(),
+          0UL,
+          size.width.reinterpret_as_uint().to_uint64(),
+          size.height.reinterpret_as_uint().to_uint64(),
+          1UL,
+          slice_data,
+          row_bytes.reinterpret_as_uint().to_uint64(),
+          image_bytes.reinterpret_as_uint().to_uint64(),
+        )
+      }
+      if ok == 0 {
+        raise @hal.HalError::failed(last_mtl_error())
+      }
+    }
   }
 }
 
