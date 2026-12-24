@@ -9,4 +9,13 @@
 // https://developer.apple.com/documentation/metal
 import {
   "moonbitstack/moonwgpu/hal",
+  "moonbitstack/moonwgpu/types",
+  "moonbitlang/core/encoding/utf8",
 }
+
+pkgtype(kind: "foreign_library")
+
+options(
+  "native-stub": [ "stub.c" ],
+  link: { "native": { "cc-flags": "-O2" } },
+)

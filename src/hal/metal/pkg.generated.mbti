@@ -1,16 +1,48 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "moonbitstack/moonwgpu/hal/metal"
 
 import {
   "moonbitstack/moonwgpu/hal",
+  "moonbitstack/moonwgpu/types",
 }
 
 // Values
-pub fn open() -> @hal.Unbound
+pub fn open() -> Backend
 
 // Errors
 
 // Types and methods
+pub struct Backend {
+  mut device : Int64
+  mut queue : Int64
+  reason : String
+  buffers : Map[UInt64, BufferRecord]
+  textures : Map[UInt64, TextureRecord]
+  views : Map[UInt64, ViewRecord]
+  mut next_id : UInt64
+}
+pub fn Backend::available(Self) -> Bool
+pub fn Backend::close(Self) -> Unit
+pub fn Backend::reason(Self) -> String
+pub impl @hal.Hal for Backend
+
+pub struct BufferRecord {
+  handle : Int64
+  descriptor : @types.BufferDescriptor
+  mut destroyed : Bool
+}
+
+pub struct TextureRecord {
+  handle : Int64
+  descriptor : @types.TextureDescriptor
+  mut destroyed : Bool
+}
+
+pub struct ViewRecord {
+  handle : Int64
+  texture : UInt64
+  descriptor : @types.TextureViewDescriptor
+}
 
 // Type aliases
 
