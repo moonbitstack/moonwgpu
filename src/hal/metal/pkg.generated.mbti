@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbitstack/moonwgpu/hal/metal"
 
 import {
@@ -28,11 +28,15 @@ pub struct Backend {
   compute_pipelines : Map[UInt64, ComputePipelineRecord]
   render_pipelines : Map[UInt64, RenderPipelineRecord]
   samplers : Map[UInt64, SamplerRecord]
+  pending_surface_textures : Map[UInt64, Int64]
   mut next_id : UInt64
 }
+pub fn Backend::adopt_metal_layer(Self, layer_handle~ : Int64, width~ : Int32, height~ : Int32, scale? : Double, maximum_drawable_count? : Int32, label? : String) -> MetalSurface raise @hal.HalError
 pub fn Backend::available(Self) -> Bool
 pub fn Backend::buffer_bytes(Self, @types.BufferId) -> Array[Byte] raise @hal.HalError
 pub fn Backend::close(Self) -> Unit
+pub fn Backend::create_layer_surface(Self, width~ : Int32, height~ : Int32, scale? : Double, maximum_drawable_count? : Int32, label? : String) -> MetalSurface raise @hal.HalError
+pub fn Backend::create_window_surface(Self, width~ : Int32, height~ : Int32, title? : String, maximum_drawable_count? : Int32) -> MetalSurface raise @hal.HalError
 pub fn Backend::device_name(Self) -> String
 pub fn Backend::reason(Self) -> String
 pub fn Backend::texture_bytes(Self, @types.TextureId) -> Array[Byte] raise @hal.HalError
@@ -49,6 +53,31 @@ pub struct ComputePipelineRecord {
   workgroup_size : Array[Int32]
   // private fields
 }
+
+pub struct MetalSurface {
+  backend : Backend
+  mut handle : Int64
+  name : String
+  mut width : Int32
+  mut height : Int32
+  mut scale : Double
+  mut configured : Bool
+  mut configured_pixel_width : Int32
+  mut configured_pixel_height : Int32
+  mut visible : Bool
+  mut open : Bool
+  maximum_drawable_count : Int32
+  mut current_texture_id : UInt64
+  mut current_drawable : Int64
+}
+pub fn MetalSurface::close(Self) -> Unit
+pub fn MetalSurface::is_open(Self) -> Bool
+pub fn MetalSurface::maximum_drawable_count(Self) -> Int32
+pub fn MetalSurface::poll_events(Self) -> Bool
+pub fn MetalSurface::resize(Self, width~ : Int32, height~ : Int32, scale? : Double) -> Unit
+pub fn MetalSurface::scale(Self) -> Double
+pub fn MetalSurface::set_visible(Self, Bool) -> Unit
+pub impl @hal.Surface for MetalSurface
 
 pub struct RenderPipelineRecord {
   handle : Int64

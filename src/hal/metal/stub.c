@@ -32,6 +32,7 @@ int64_t mwg_mtl_error_copy(uint8_t *destination, int32_t capacity) {
 #if defined(__APPLE__)
 
 #include <dlfcn.h>
+#include <TargetConditionals.h>
 
 typedef long NSInteger;
 typedef unsigned long NSUInteger;
@@ -338,7 +339,13 @@ typedef void (*SetImageBytes)(
 
 static void *g_objc = NULL;
 static void *g_metal = NULL;
+static void *g_quartz = NULL;
+static void *g_coregraphics = NULL;
+static void *g_appkit = NULL;
+static void *g_foundation = NULL;
 static void *g_msg_send = NULL;
+static void *g_msg_send_fpret = NULL;
+static void *g_msg_send_stret = NULL;
 static Selector (*g_selector)(const char *) = NULL;
 static ObjectiveCObject (*g_object_class)(const char *) = NULL;
 static AutoreleasePoolToken (*g_pool_push)(void) = NULL;
@@ -352,6 +359,13 @@ static int mtl_init(void) {
     return 0;
   }
   g_msg_send = dlsym(g_objc, "objc_msgSend");
+#if defined(__x86_64__)
+  g_msg_send_fpret = dlsym(g_objc, "objc_msgSend_fpret");
+  g_msg_send_stret = dlsym(g_objc, "objc_msgSend_stret");
+#else
+  g_msg_send_fpret = g_msg_send;
+  g_msg_send_stret = g_msg_send;
+#endif
   g_selector = (Selector (*)(const char *))dlsym(g_objc, "sel_registerName");
   g_object_class = (ObjectiveCObject (*)(const char *))dlsym(
     g_objc,
@@ -361,7 +375,7 @@ static int mtl_init(void) {
   g_pool_pop = dlsym(g_objc, "objc_autoreleasePoolPop");
   g_metal = dlopen(
     "/System/Library/Frameworks/Metal.framework/Metal",
-    RTLD_LAZY | RTLD_LOCAL
+    RTLD_LAZY | RTLD_GLOBAL
   );
   if (!g_metal) {
     mtl_error("metal: Metal.framework is not available");
@@ -369,6 +383,41 @@ static int mtl_init(void) {
   }
   if (!g_msg_send || !g_selector || !g_object_class || !g_pool_push || !g_pool_pop) {
     mtl_error("metal: the Objective-C runtime is incomplete");
+    return 0;
+  }
+  return 1;
+}
+
+static int mtl_init_surface_frameworks(void) {
+  if (!mtl_init()) return 0;
+#if !TARGET_OS_IPHONE
+  if (!g_appkit) {
+    g_appkit = dlopen(
+      "/System/Library/Frameworks/AppKit.framework/AppKit",
+      RTLD_NOW | RTLD_GLOBAL
+    );
+  }
+#endif
+  if (!g_quartz) {
+    g_quartz = dlopen(
+      "/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
+      RTLD_NOW | RTLD_GLOBAL
+    );
+  }
+  if (!g_coregraphics) {
+    g_coregraphics = dlopen(
+      "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
+      RTLD_NOW | RTLD_GLOBAL
+    );
+  }
+  if (!g_foundation) {
+    g_foundation = dlopen(
+      "/System/Library/Frameworks/Foundation.framework/Foundation",
+      RTLD_NOW | RTLD_GLOBAL
+    );
+  }
+  if (!g_quartz) {
+    mtl_error("metal: QuartzCore.framework is not available");
     return 0;
   }
   return 1;
@@ -3240,6 +3289,626 @@ int32_t mwg_mtl_texture_write_blit(
   return 1;
 }
 
+/* ---------------- Surface / CAMetalLayer host ---------------- */
+
+typedef struct {
+  double x;
+  double y;
+} MtlCGPoint;
+
+typedef struct {
+  double width;
+  double height;
+} MtlCGSize;
+
+typedef struct {
+  MtlCGPoint origin;
+  MtlCGSize size;
+} MtlCGRect;
+
+typedef struct MtlDrawable {
+  ObjectiveCObject object;
+  struct MtlDrawable *next;
+  int live;
+} MtlDrawable;
+
+typedef struct MtlSurface {
+  ObjectiveCObject device;
+  ObjectiveCObject layer;
+  ObjectiveCObject window;
+  ObjectiveCObject view;
+  int owns_layer;
+  int owns_window;
+  int live;
+  double scale;
+  int32_t logical_width;
+  int32_t logical_height;
+  struct MtlSurface *next;
+} MtlSurface;
+
+static MtlSurface *g_surfaces = NULL;
+static MtlDrawable *g_drawables = NULL;
+
+static MtlSurface *find_surface(int64_t handle) {
+  for (MtlSurface *s = g_surfaces; s; s = s->next) {
+    if ((int64_t)(intptr_t)s == handle) return s;
+  }
+  return NULL;
+}
+
+static MtlDrawable *find_drawable(int64_t handle) {
+  for (MtlDrawable *d = g_drawables; d; d = d->next) {
+    if ((int64_t)(intptr_t)d == handle) return d;
+  }
+  return NULL;
+}
+
+static void surface_apply_geometry(
+  MtlSurface *surface,
+  int32_t width,
+  int32_t height,
+  double scale
+) {
+  if (!surface || !surface->layer) return;
+  if (scale <= 0.0) scale = 1.0;
+  surface->logical_width = width;
+  surface->logical_height = height;
+  surface->scale = scale;
+  double pw = (double)width * scale;
+  double ph = (double)height * scale;
+  if (pw < 0.0) pw = 0.0;
+  if (ph < 0.0) ph = 0.0;
+  ((MsgSendVoidDouble)g_msg_send)(surface->layer, sel("setContentsScale:"), scale);
+  typedef void (*MsgSendSetSizeCG)(ObjectiveCObject, Selector, MtlCGSize);
+  MtlCGSize drawable_size = { pw, ph };
+  ((MsgSendSetSizeCG)g_msg_send)(
+    surface->layer,
+    sel("setDrawableSize:"),
+    drawable_size
+  );
+  typedef void (*MsgSendSetRect)(ObjectiveCObject, Selector, MtlCGRect);
+  MtlCGRect frame = { { 0.0, 0.0 }, { (double)width, (double)height } };
+  ((MsgSendSetRect)g_msg_send)(surface->layer, sel("setFrame:"), frame);
+}
+
+int64_t mwg_mtl_surface_create_layer(
+  int64_t device_handle,
+  int32_t width,
+  int32_t height,
+  double scale,
+  int32_t max_drawables
+) {
+  if (!device_handle || !mtl_init_surface_frameworks()) return 0;
+  ObjectiveCObject cls = g_object_class("CAMetalLayer");
+  if (!cls) {
+    mtl_error("metal: CAMetalLayer class is unavailable");
+    return 0;
+  }
+  ObjectiveCObject layer = msg0(msg0(cls, "alloc"), "init");
+  if (!layer) {
+    mtl_error("metal: failed to allocate CAMetalLayer");
+    return 0;
+  }
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  ((MsgSendVoid1)g_msg_send)(layer, sel("setDevice:"), device);
+  NSUInteger count = (max_drawables == 2) ? 2UL : 3UL;
+  ((MsgSendVoidU0)g_msg_send)(layer, sel("setMaximumDrawableCount:"), count);
+  ((MsgSendVoidBool)g_msg_send)(layer, sel("setAllowsNextDrawableTimeout:"), 1);
+  ((MsgSendVoidBool)g_msg_send)(layer, sel("setPresentsWithTransaction:"), 0);
+
+  MtlSurface *surface = calloc(1, sizeof(MtlSurface));
+  if (!surface) {
+    msg_void0(layer, "release");
+    mtl_error("metal: out of host memory for surface");
+    return 0;
+  }
+  surface->device = device;
+  surface->layer = layer;
+  surface->owns_layer = 1;
+  surface->live = 1;
+  surface_apply_geometry(surface, width, height, scale);
+  surface->next = g_surfaces;
+  g_surfaces = surface;
+  return (int64_t)(intptr_t)surface;
+}
+
+int64_t mwg_mtl_surface_adopt_layer(
+  int64_t device_handle,
+  int64_t layer_handle,
+  int32_t width,
+  int32_t height,
+  double scale,
+  int32_t max_drawables
+) {
+  if (!device_handle || !layer_handle || !mtl_init_surface_frameworks()) {
+    mtl_error("metal: invalid device or CAMetalLayer handle");
+    return 0;
+  }
+  ObjectiveCObject layer = (ObjectiveCObject)(intptr_t)layer_handle;
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  msg0(layer, "retain");
+  ((MsgSendVoid1)g_msg_send)(layer, sel("setDevice:"), device);
+  NSUInteger count = (max_drawables == 2) ? 2UL : 3UL;
+  ((MsgSendVoidU0)g_msg_send)(layer, sel("setMaximumDrawableCount:"), count);
+  ((MsgSendVoidBool)g_msg_send)(layer, sel("setAllowsNextDrawableTimeout:"), 1);
+
+  MtlSurface *surface = calloc(1, sizeof(MtlSurface));
+  if (!surface) {
+    msg_void0(layer, "release");
+    mtl_error("metal: out of host memory for adopted surface");
+    return 0;
+  }
+  surface->device = device;
+  surface->layer = layer;
+  surface->owns_layer = 0;
+  surface->live = 1;
+  surface_apply_geometry(surface, width, height, scale);
+  surface->next = g_surfaces;
+  g_surfaces = surface;
+  return (int64_t)(intptr_t)surface;
+}
+
+int64_t mwg_mtl_surface_create_window(
+  int64_t device_handle,
+  int32_t width,
+  int32_t height,
+  const uint8_t *title,
+  NSUInteger title_length,
+  int32_t max_drawables
+) {
+  if (!device_handle || !mtl_init_surface_frameworks()) return 0;
+  if (width <= 0 || height <= 0) {
+    mtl_error("metal: window surface dimensions must be positive");
+    return 0;
+  }
+#if TARGET_OS_IPHONE
+  if (!g_appkit) {
+    g_appkit = dlopen(
+      "/System/Library/Frameworks/UIKit.framework/UIKit",
+      RTLD_LAZY | RTLD_LOCAL
+    );
+  }
+  if (!g_appkit) {
+    mtl_error("metal: UIKit.framework is not available");
+    return 0;
+  }
+  AutoreleasePoolToken pool = g_pool_push();
+  ObjectiveCObject screen_cls = g_object_class("UIScreen");
+  double scale = 1.0;
+  if (screen_cls) {
+    ObjectiveCObject screen = msg0(screen_cls, "mainScreen");
+    if (screen) {
+      typedef double (*MsgSendDouble0)(ObjectiveCObject, Selector);
+      scale = ((MsgSendDouble0)g_msg_send_fpret)(screen, sel("nativeScale"));
+      if (scale <= 0.0) scale = 1.0;
+    }
+  }
+  int64_t layer_surface = mwg_mtl_surface_create_layer(
+    device_handle,
+    width,
+    height,
+    scale,
+    max_drawables
+  );
+  g_pool_pop(pool);
+  (void)title;
+  (void)title_length;
+  return layer_surface;
+#else
+  if (!g_appkit) {
+    g_appkit = dlopen(
+      "/System/Library/Frameworks/AppKit.framework/AppKit",
+      RTLD_LAZY | RTLD_GLOBAL
+    );
+  }
+  if (!g_appkit) {
+    mtl_error("metal: AppKit.framework is not available");
+    return 0;
+  }
+  AutoreleasePoolToken pool = g_pool_push();
+  ObjectiveCObject app_cls = g_object_class("NSApplication");
+  ObjectiveCObject win_cls = g_object_class("NSWindow");
+  ObjectiveCObject layer_cls = g_object_class("CAMetalLayer");
+  if (!app_cls || !win_cls || !layer_cls) {
+    g_pool_pop(pool);
+    mtl_error("metal: AppKit window classes are unavailable");
+    return 0;
+  }
+  ObjectiveCObject app = msg0(app_cls, "sharedApplication");
+  if (!app) {
+    g_pool_pop(pool);
+    mtl_error("metal: failed to access NSApplication");
+    return 0;
+  }
+  typedef BOOL (*MsgSendBoolInteger)(ObjectiveCObject, Selector, NSInteger);
+  ((MsgSendBoolInteger)g_msg_send)(app, sel("setActivationPolicy:"), 0L);
+
+  MtlCGRect rect = { { 120.0, 120.0 }, { (double)width, (double)height } };
+  /* Titled (1) | Closable (2) | Miniaturizable (4) | Resizable (8) = 15 */
+  typedef ObjectiveCObject (*MsgSendInitWindow)(
+    ObjectiveCObject,
+    Selector,
+    MtlCGRect,
+    NSUInteger,
+    NSUInteger,
+    BOOL
+  );
+  ObjectiveCObject window = msg0(win_cls, "alloc");
+  window = ((MsgSendInitWindow)g_msg_send)(
+    window,
+    sel("initWithContentRect:styleMask:backing:defer:"),
+    rect,
+    15UL,
+    2UL,
+    0
+  );
+  if (!window) {
+    g_pool_pop(pool);
+    mtl_error("metal: failed to create NSWindow");
+    return 0;
+  }
+  ((MsgSendVoidBool)g_msg_send)(window, sel("setReleasedWhenClosed:"), 0);
+  if (title && title_length > 0) {
+    ObjectiveCObject ns_title = string_from_bytes(title, title_length);
+    if (ns_title) {
+      ((MsgSendVoid1)g_msg_send)(window, sel("setTitle:"), ns_title);
+      release_string(ns_title);
+    }
+  }
+  ObjectiveCObject content_view = msg0(window, "contentView");
+  if (!content_view) {
+    msg_void0(window, "release");
+    g_pool_pop(pool);
+    mtl_error("metal: NSWindow has no contentView");
+    return 0;
+  }
+  ObjectiveCObject layer = msg0(msg0(layer_cls, "alloc"), "init");
+  if (!layer) {
+    msg_void0(window, "release");
+    g_pool_pop(pool);
+    mtl_error("metal: failed to create CAMetalLayer for NSWindow");
+    return 0;
+  }
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  ((MsgSendVoid1)g_msg_send)(layer, sel("setDevice:"), device);
+  NSUInteger count = (max_drawables == 2) ? 2UL : 3UL;
+  ((MsgSendVoidU0)g_msg_send)(layer, sel("setMaximumDrawableCount:"), count);
+  ((MsgSendVoidBool)g_msg_send)(layer, sel("setAllowsNextDrawableTimeout:"), 1);
+  ((MsgSendVoidBool)g_msg_send)(layer, sel("setPresentsWithTransaction:"), 0);
+
+  ((MsgSendVoidBool)g_msg_send)(content_view, sel("setWantsLayer:"), 1);
+  ((MsgSendVoid1)g_msg_send)(content_view, sel("setLayer:"), layer);
+
+  typedef double (*MsgSendDouble0)(ObjectiveCObject, Selector);
+  double scale = ((MsgSendDouble0)g_msg_send_fpret)(
+    window,
+    sel("backingScaleFactor")
+  );
+  if (scale <= 0.0) scale = 1.0;
+
+  ((MsgSendVoid1)g_msg_send)(window, sel("makeKeyAndOrderFront:"), NULL);
+  msg_void0(app, "finishLaunching");
+
+  MtlSurface *surface = calloc(1, sizeof(MtlSurface));
+  if (!surface) {
+    msg_void0(layer, "release");
+    msg_void0(window, "release");
+    g_pool_pop(pool);
+    mtl_error("metal: out of host memory for window surface");
+    return 0;
+  }
+  surface->device = device;
+  surface->layer = layer;
+  surface->window = window;
+  surface->view = content_view;
+  surface->owns_layer = 1;
+  surface->owns_window = 1;
+  surface->live = 1;
+  surface_apply_geometry(surface, width, height, scale);
+  surface->next = g_surfaces;
+  g_surfaces = surface;
+  g_pool_pop(pool);
+  return (int64_t)(intptr_t)surface;
+#endif
+}
+
+int32_t mwg_mtl_surface_configure(
+  int64_t surface_handle,
+  NSUInteger pixel_format,
+  int32_t framebuffer_only,
+  int32_t opaque,
+  int32_t color_space,
+  int32_t width,
+  int32_t height,
+  double scale
+) {
+  MtlSurface *surface = find_surface(surface_handle);
+  if (!surface || !surface->live || !surface->layer) {
+    mtl_error("metal: surface is not live");
+    return 0;
+  }
+  ((MsgSendVoidU0)g_msg_send)(
+    surface->layer,
+    sel("setPixelFormat:"),
+    pixel_format
+  );
+  ((MsgSendVoidBool)g_msg_send)(
+    surface->layer,
+    sel("setFramebufferOnly:"),
+    framebuffer_only ? 1 : 0
+  );
+  ((MsgSendVoidBool)g_msg_send)(
+    surface->layer,
+    sel("setOpaque:"),
+    opaque ? 1 : 0
+  );
+  if (g_coregraphics) {
+    const void **sym = (const void **)dlsym(
+      g_coregraphics,
+      color_space == 1 ? "kCGColorSpaceDisplayP3" : "kCGColorSpaceSRGB"
+    );
+    typedef void *(*CreateCS)(const void *);
+    typedef void (*ReleaseCS)(void *);
+    CreateCS create_cs = (CreateCS)dlsym(
+      g_coregraphics,
+      "CGColorSpaceCreateWithName"
+    );
+    ReleaseCS release_cs = (ReleaseCS)dlsym(
+      g_coregraphics,
+      "CGColorSpaceRelease"
+    );
+    if (sym && *sym && create_cs && release_cs) {
+      void *cs = create_cs(*sym);
+      if (cs) {
+        ((MsgSendVoid1)g_msg_send)(surface->layer, sel("setColorspace:"), cs);
+        release_cs(cs);
+      }
+    }
+  }
+  surface_apply_geometry(surface, width, height, scale);
+  return 1;
+}
+
+int32_t mwg_mtl_surface_resize(
+  int64_t surface_handle,
+  int32_t width,
+  int32_t height,
+  double scale
+) {
+  MtlSurface *surface = find_surface(surface_handle);
+  if (!surface || !surface->live || !surface->layer) {
+    mtl_error("metal: surface is not live");
+    return 0;
+  }
+  surface_apply_geometry(surface, width, height, scale);
+  return 1;
+}
+
+int32_t mwg_mtl_surface_poll(
+  int64_t surface_handle,
+  int32_t *out_state
+) {
+  MtlSurface *surface = find_surface(surface_handle);
+  if (!surface || !surface->live) {
+    if (out_state) {
+      out_state[0] = 0;
+      out_state[1] = 0;
+      out_state[2] = 0;
+      out_state[3] = 0;
+    }
+    return 0;
+  }
+  int32_t is_open = 1;
+  int32_t is_visible = 1;
+  int32_t pixel_w = (int32_t)((double)surface->logical_width * surface->scale);
+  int32_t pixel_h = (int32_t)((double)surface->logical_height * surface->scale);
+#if !TARGET_OS_IPHONE
+  if (surface->window) {
+    AutoreleasePoolToken pool = g_pool_push();
+    ObjectiveCObject app_cls = g_object_class("NSApplication");
+    ObjectiveCObject date_cls = g_object_class("NSDate");
+    ObjectiveCObject str_cls = g_object_class("NSString");
+    if (app_cls && date_cls && str_cls) {
+      ObjectiveCObject app = msg0(app_cls, "sharedApplication");
+      ObjectiveCObject past = msg0(date_cls, "distantPast");
+      ObjectiveCObject mode = string_from_bytes(
+        (const uint8_t *)"kCFRunLoopDefaultMode",
+        21
+      );
+      typedef ObjectiveCObject (*MsgSendNextEvent)(
+        ObjectiveCObject,
+        Selector,
+        NSUInteger,
+        ObjectiveCObject,
+        ObjectiveCObject,
+        BOOL
+      );
+      for (int i = 0; i < 16; i++) {
+        ObjectiveCObject ev = ((MsgSendNextEvent)g_msg_send)(
+          app,
+          sel("nextEventMatchingMask:untilDate:inMode:dequeue:"),
+          (NSUInteger)~0UL,
+          past,
+          mode,
+          1
+        );
+        if (!ev) break;
+        ((MsgSendVoid1)g_msg_send)(app, sel("sendEvent:"), ev);
+      }
+      msg_void0(app, "updateWindows");
+      release_string(mode);
+    }
+    typedef BOOL (*MsgSendBool0)(ObjectiveCObject, Selector);
+    BOOL visible = ((MsgSendBool0)g_msg_send)(surface->window, sel("isVisible"));
+    BOOL mini = ((MsgSendBool0)g_msg_send)(
+      surface->window,
+      sel("isMiniaturized")
+    );
+    is_open = visible ? 1 : 0;
+    is_visible = (visible && !mini) ? 1 : 0;
+    if (surface->view && is_visible) {
+      typedef double (*MsgSendDouble0)(ObjectiveCObject, Selector);
+      double scale = ((MsgSendDouble0)g_msg_send_fpret)(
+        surface->window,
+        sel("backingScaleFactor")
+      );
+      if (scale <= 0.0) scale = 1.0;
+      MtlCGRect bounds;
+#if defined(__x86_64__)
+      typedef void (*MsgSendRectStret)(MtlCGRect *, ObjectiveCObject, Selector);
+      ((MsgSendRectStret)g_msg_send_stret)(&bounds, surface->view, sel("bounds"));
+#else
+      typedef MtlCGRect (*MsgSendRect0)(ObjectiveCObject, Selector);
+      bounds = ((MsgSendRect0)g_msg_send)(surface->view, sel("bounds"));
+#endif
+      int32_t lw = (int32_t)bounds.size.width;
+      int32_t lh = (int32_t)bounds.size.height;
+      if (lw != surface->logical_width || lh != surface->logical_height ||
+          scale != surface->scale) {
+        surface_apply_geometry(surface, lw, lh, scale);
+      }
+      pixel_w = (int32_t)((double)lw * scale);
+      pixel_h = (int32_t)((double)lh * scale);
+    }
+    g_pool_pop(pool);
+  }
+#endif
+  if (out_state) {
+    out_state[0] = is_open;
+    out_state[1] = is_visible;
+    out_state[2] = pixel_w;
+    out_state[3] = pixel_h;
+  }
+  return 1;
+}
+
+double mwg_mtl_surface_scale(int64_t surface_handle) {
+  MtlSurface *surface = find_surface(surface_handle);
+  if (!surface || !surface->live) return 1.0;
+  return surface->scale;
+}
+
+int32_t mwg_mtl_surface_acquire(
+  int64_t surface_handle,
+  int64_t *out_handles
+) {
+  MtlSurface *surface = find_surface(surface_handle);
+  if (!surface || !surface->live || !surface->layer || !out_handles) {
+    mtl_error("metal: surface is not live");
+    return 0;
+  }
+  AutoreleasePoolToken pool = g_pool_push();
+  ObjectiveCObject drawable = msg0(surface->layer, "nextDrawable");
+  if (!drawable) {
+    g_pool_pop(pool);
+    mtl_error("metal: CAMetalLayer nextDrawable timed out or returned nil");
+    return 0;
+  }
+  msg0(drawable, "retain");
+  ObjectiveCObject tex_obj = msg0(drawable, "texture");
+  if (!tex_obj) {
+    msg_void0(drawable, "release");
+    g_pool_pop(pool);
+    mtl_error("metal: CAMetalDrawable has no texture");
+    return 0;
+  }
+  msg0(tex_obj, "retain");
+  NSUInteger width = ((MsgSendUU1)g_msg_send)(tex_obj, sel("width"));
+  NSUInteger height = ((MsgSendUU1)g_msg_send)(tex_obj, sel("height"));
+  g_pool_pop(pool);
+
+  MtlDrawable *d_rec = calloc(1, sizeof(MtlDrawable));
+  MtlTexture *t_rec = calloc(1, sizeof(MtlTexture));
+  if (!d_rec || !t_rec) {
+    free(d_rec);
+    free(t_rec);
+    msg_void0(tex_obj, "release");
+    msg_void0(drawable, "release");
+    mtl_error("metal: out of host memory for surface drawable");
+    return 0;
+  }
+  d_rec->object = drawable;
+  d_rec->live = 1;
+  d_rec->next = g_drawables;
+  g_drawables = d_rec;
+
+  t_rec->object = tex_obj;
+  t_rec->width = width;
+  t_rec->height = height;
+  t_rec->depth = 1;
+  t_rec->live = 1;
+  t_rec->next = g_textures;
+  g_textures = t_rec;
+
+  out_handles[0] = (int64_t)(intptr_t)d_rec;
+  out_handles[1] = (int64_t)(intptr_t)t_rec;
+  out_handles[2] = (int64_t)width;
+  out_handles[3] = (int64_t)height;
+  return 1;
+}
+
+int32_t mwg_mtl_surface_present(
+  int64_t queue_handle,
+  int64_t drawable_handle
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  MtlDrawable *drawable = find_drawable(drawable_handle);
+  if (!queue || !queue->live || !drawable || !drawable->live) {
+    mtl_error("metal: invalid queue or drawable for present");
+    return 0;
+  }
+  AutoreleasePoolToken pool = g_pool_push();
+  ObjectiveCObject cmd = msg0(queue->queue, "commandBuffer");
+  if (!cmd) {
+    g_pool_pop(pool);
+    mtl_error("metal: failed to allocate a present command buffer");
+    return 0;
+  }
+  msg0(cmd, "retain");
+  ((MsgSendVoid1)g_msg_send)(cmd, sel("presentDrawable:"), drawable->object);
+  msg_void0(cmd, "commit");
+  g_pool_pop(pool);
+
+  MtlPending *pending = calloc(1, sizeof(MtlPending));
+  if (pending) {
+    pending->command_buffer = cmd;
+    pending->next = queue->pending;
+    queue->pending = pending;
+  } else {
+    msg_void0(cmd, "waitUntilCompleted");
+    msg_void0(cmd, "release");
+  }
+  msg_void0(drawable->object, "release");
+  drawable->live = 0;
+  return 1;
+}
+
+void mwg_mtl_surface_release_drawable(int64_t drawable_handle) {
+  MtlDrawable *drawable = find_drawable(drawable_handle);
+  if (!drawable || !drawable->live) return;
+  msg_void0(drawable->object, "release");
+  drawable->live = 0;
+}
+
+void mwg_mtl_surface_destroy(int64_t surface_handle) {
+  MtlSurface *surface = find_surface(surface_handle);
+  if (!surface || !surface->live) return;
+#if !TARGET_OS_IPHONE
+  if (surface->window && surface->owns_window) {
+    AutoreleasePoolToken pool = g_pool_push();
+    msg_void0(surface->window, "close");
+    msg_void0(surface->window, "release");
+    g_pool_pop(pool);
+    surface->window = NULL;
+  }
+#endif
+  if (surface->layer) {
+    msg_void0(surface->layer, "release");
+    surface->layer = NULL;
+  }
+  surface->live = 0;
+}
+
 #else
 
 int64_t mwg_mtl_device_create(void) { return 0; }
@@ -3460,5 +4129,34 @@ int32_t mwg_mtl_texture_read_blit(int64_t q, int64_t h, unsigned long m, unsigne
 int32_t mwg_mtl_texture_write_blit(int64_t q, int64_t h, unsigned long m, unsigned long s, unsigned long ox, unsigned long oy, unsigned long oz, unsigned long w, unsigned long ht, unsigned long dep, const uint8_t *d, unsigned long rb, unsigned long ib) {
   (void)q; (void)h; (void)m; (void)s; (void)ox; (void)oy; (void)oz; (void)w; (void)ht; (void)dep; (void)d; (void)rb; (void)ib; return 0;
 }
+int64_t mwg_mtl_surface_create_layer(int64_t d, int32_t w, int32_t h, double s, int32_t m) {
+  (void)d; (void)w; (void)h; (void)s; (void)m; return 0;
+}
+int64_t mwg_mtl_surface_adopt_layer(int64_t d, int64_t l, int32_t w, int32_t h, double s, int32_t m) {
+  (void)d; (void)l; (void)w; (void)h; (void)s; (void)m; return 0;
+}
+int64_t mwg_mtl_surface_create_window(int64_t d, int32_t w, int32_t h, const uint8_t *t, unsigned long tl, int32_t m) {
+  (void)d; (void)w; (void)h; (void)t; (void)tl; (void)m; return 0;
+}
+int32_t mwg_mtl_surface_configure(int64_t s, unsigned long pf, int32_t fbo, int32_t op, int32_t cs, int32_t w, int32_t h, double sc) {
+  (void)s; (void)pf; (void)fbo; (void)op; (void)cs; (void)w; (void)h; (void)sc; return 0;
+}
+int32_t mwg_mtl_surface_resize(int64_t s, int32_t w, int32_t h, double sc) {
+  (void)s; (void)w; (void)h; (void)sc; return 0;
+}
+int32_t mwg_mtl_surface_poll(int64_t s, int32_t *out) {
+  (void)s; (void)out; return 0;
+}
+double mwg_mtl_surface_scale(int64_t s) {
+  (void)s; return 1.0;
+}
+int32_t mwg_mtl_surface_acquire(int64_t s, int64_t *out) {
+  (void)s; (void)out; return 0;
+}
+int32_t mwg_mtl_surface_present(int64_t q, int64_t d) {
+  (void)q; (void)d; return 0;
+}
+void mwg_mtl_surface_release_drawable(int64_t d) { (void)d; }
+void mwg_mtl_surface_destroy(int64_t s) { (void)s; }
 
 #endif

@@ -1542,3 +1542,287 @@ test "metal shader compilation errors report diagnostics instead of panicking" {
     }
   }
 }
+
+///|
+#cfg(target="native")
+fn metal_window_live_enabled() -> Bool {
+  @env.get_env_var("MOONWGPU_METAL_SURFACE_LIVE") is Some(_)
+}
+
+///|
+#cfg(not(target="native"))
+fn metal_window_live_enabled() -> Bool {
+  false
+}
+
+///|
+test "metal CAMetalLayer surface renders triangles across multiple frames and recycles drawables" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let surface = backend.create_layer_surface(
+        width=64,
+        height=64,
+        scale=1.0,
+        maximum_drawable_count=3,
+        label="headless CAMetalLayer",
+      )
+      assert_eq(surface.maximum_drawable_count(), 3)
+      assert_eq(surface.scale(), 1.0)
+      let canvas = CanvasContext::new(surface~)
+      let caps = canvas.capabilities()
+      assert_true(caps.formats.contains(@types.TextureFormat::Bgra8unorm))
+      assert_true(caps.formats.contains(@types.TextureFormat::Bgra8unormSrgb))
+      canvas.configure(
+        device~,
+        configuration=@types.SurfaceConfiguration::new(
+          format=@types.TextureFormat::Bgra8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+          color_space=@types.PredefinedColorSpace::DisplayP3,
+          alpha_mode=@types.CanvasAlphaMode::Opaque,
+        ),
+      )
+      let wgsl =
+        #|@vertex
+        #|fn vs_main(@location(0) pos: vec2<f32>) -> @builtin(position) vec4<f32> {
+        #|  return vec4<f32>(pos, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs_main() -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(1.0, 0.5, 0.25, 1.0);
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_false(shader.get_compilation_info().has_errors())
+      let layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[]),
+      )
+      let pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=layout.id(),
+          vertex=@types.VertexState::new(
+            shader=shader.id(),
+            entry_point="vs_main",
+            buffers=[
+              @types.VertexBufferLayout::new(
+                array_stride=8,
+                step_mode=@types.VertexStepMode::Vertex,
+                attributes=[
+                  @types.VertexAttribute::new(
+                    format=@types.VertexFormat::Float32x2,
+                    offset=0,
+                    shader_location=0,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          fragment=@types.FragmentState::new(
+            shader=shader.id(),
+            entry_point="fs_main",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Bgra8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      let vbuf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=24,
+          usage=@types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
+        ),
+      )
+      device
+      .queue()
+      .write_buffer(
+        buffer=vbuf,
+        offset=0,
+        data=float_bytes([-0.5, -0.5, 0.5, -0.5, 0.0, 0.5]),
+      )
+      // Render 8 consecutive frames (> maximumDrawableCount=3) to prove drawables recycle.
+      for frame_idx in 0..<8 {
+        let frame = canvas.get_current_texture()
+        assert_eq(frame.width(), 64)
+        assert_eq(frame.height(), 64)
+        let view = frame.create_view()
+        let enc = device.create_command_encoder(label="surface frame")
+        let pass = enc.begin_render_pass(
+          descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+            @types.ColorAttachment::new(
+              view=view.id(),
+              load_op=@types.LoadOp::Clear,
+              clear_value=@types.Color::new(r=0.0, g=0.0, b=0.0, a=1.0),
+            ),
+          ]),
+        )
+        pass.set_pipeline(pipeline~)
+        pass.set_vertex_buffer(slot=0, buffer=vbuf)
+        pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+        pass.end()
+        device.queue().submit(command_buffers=[enc.finish()])
+        if frame_idx == 0 || frame_idx == 7 {
+          // Read back BGRA pixels directly from the CAMetalDrawable texture!
+          let pixels = backend.texture_bytes(frame.id())
+          assert_eq(pixels.length(), 64 * 64 * 4)
+          // Center of triangle (32, 32): BGRA order -> B=64, G=128, R=255, A=255
+          let center = texel_at(pixels, 32 * 64 + 32)
+          assert_true(center[0].to_int() >= 63 && center[0].to_int() <= 64)
+          assert_true(center[1].to_int() >= 127 && center[1].to_int() <= 128)
+          assert_eq(center[2].to_int(), 255)
+          assert_eq(center[3].to_int(), 255)
+          // Corner (0, 0) outside triangle: black clear
+          assert_eq(texel_at(pixels, 0), texel(0, 0, 0, 255))
+        }
+        canvas.present(texture=frame)
+        device.queue().on_submitted_work_done()
+      }
+      canvas.unconfigure()
+      surface.close()
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal CAMetalLayer surface handles Retina scale, resize, occlusion and lifecycle errors" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let surface = backend.create_layer_surface(
+        width=32,
+        height=16,
+        scale=2.0,
+        maximum_drawable_count=2,
+        label="retina surface",
+      )
+      assert_eq(surface.maximum_drawable_count(), 2)
+      assert_eq(surface.size().width, 64)
+      assert_eq(surface.size().height, 32)
+      let canvas = CanvasContext::new(surface~)
+      canvas.configure(
+        device~,
+        configuration=@types.SurfaceConfiguration::new(
+          format=@types.TextureFormat::Bgra8unormSrgb,
+          usage=@types.TextureUsages::render_attachment(),
+          alpha_mode=@types.CanvasAlphaMode::Premultiplied,
+        ),
+      )
+      // Acquire and present one frame, then refuse double-present
+      let f1 = canvas.get_current_texture()
+      assert_eq(f1.width(), 64)
+      assert_eq(f1.height(), 32)
+      canvas.present(texture=f1)
+      let double_present_refused = try {
+        canvas.present(texture=f1)
+        false
+      } catch {
+        _ => true
+      }
+      assert_true(double_present_refused)
+      // Occluded / invisible surface fails immediately instead of blocking
+      surface.set_visible(false)
+      let occluded_refused = try {
+        canvas.get_current_texture() |> ignore
+        false
+      } catch {
+        _ => true
+      }
+      assert_true(occluded_refused)
+      surface.set_visible(true)
+      // Resize to 0x0 is refused cleanly
+      surface.resize(width=0, height=0)
+      let zero_refused = try {
+        canvas.get_current_texture() |> ignore
+        false
+      } catch {
+        _ => true
+      }
+      assert_true(zero_refused)
+      // Resize to new non-zero size -> direct acquire reports suboptimal=true
+      surface.resize(width=48, height=24, scale=2.0)
+      let raw_frame = surface.acquire()
+      assert_true(raw_frame.suboptimal)
+      surface.unconfigure()
+      // Reconfigure at new size -> acquires cleanly at 96x48
+      canvas.configure(
+        device~,
+        configuration=@types.SurfaceConfiguration::new(
+          format=@types.TextureFormat::Bgra8unorm,
+        ),
+      )
+      let f2 = canvas.get_current_texture()
+      assert_eq(f2.width(), 96)
+      assert_eq(f2.height(), 48)
+      // Destroying frame without present refuses subsequent present and cleans up on unconfigure
+      f2.destroy()
+      let destroyed_refused = try {
+        canvas.present(texture=f2)
+        false
+      } catch {
+        _ => true
+      }
+      assert_true(destroyed_refused)
+      canvas.unconfigure()
+      surface.close()
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal native window surface renders and presents frames on macOS" {
+  if !metal_window_live_enabled() {
+    return
+  }
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let surface = backend.create_window_surface(
+        width=240,
+        height=180,
+        title="moonwgpu metal smoke",
+      )
+      assert_true(surface.is_open())
+      let canvas = CanvasContext::new(surface~)
+      canvas.configure(
+        device~,
+        configuration=@types.SurfaceConfiguration::new(
+          format=@types.TextureFormat::Bgra8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      for i in 0..<4 {
+        surface.poll_events() |> ignore
+        let frame = canvas.get_current_texture()
+        let view = frame.create_view()
+        let enc = device.create_command_encoder(label="window frame")
+        let pass = enc.begin_render_pass(
+          descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+            @types.ColorAttachment::new(
+              view=view.id(),
+              load_op=@types.LoadOp::Clear,
+              clear_value=@types.Color::new(
+                r=0.1 * i.to_double(),
+                g=0.4,
+                b=0.8,
+                a=1.0,
+              ),
+            ),
+          ]),
+        )
+        pass.end()
+        device.queue().submit(command_buffers=[enc.finish()])
+        canvas.present(texture=frame)
+        device.queue().on_submitted_work_done()
+      }
+      canvas.unconfigure()
+      surface.close()
+      backend.close()
+    }
+  }
+}

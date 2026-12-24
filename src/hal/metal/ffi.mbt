@@ -1383,3 +1383,193 @@ fn mtl_compute_dispatch_indirect(
 ) -> Int32 {
   0
 }
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_surface_create_layer(
+  device : Int64,
+  width : Int32,
+  height : Int32,
+  scale : Double,
+  max_drawables : Int32,
+) -> Int64 = "mwg_mtl_surface_create_layer"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_create_layer(
+  _device : Int64,
+  _width : Int32,
+  _height : Int32,
+  _scale : Double,
+  _max_drawables : Int32,
+) -> Int64 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_surface_adopt_layer(
+  device : Int64,
+  layer : Int64,
+  width : Int32,
+  height : Int32,
+  scale : Double,
+  max_drawables : Int32,
+) -> Int64 = "mwg_mtl_surface_adopt_layer"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_adopt_layer(
+  _device : Int64,
+  _layer : Int64,
+  _width : Int32,
+  _height : Int32,
+  _scale : Double,
+  _max_drawables : Int32,
+) -> Int64 {
+  0
+}
+
+///|
+#cfg(target="native")
+#borrow(title)
+extern "C" fn mtl_surface_create_window(
+  device : Int64,
+  width : Int32,
+  height : Int32,
+  title : Bytes,
+  title_length : UInt64,
+  max_drawables : Int32,
+) -> Int64 = "mwg_mtl_surface_create_window"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_create_window(
+  _device : Int64,
+  _width : Int32,
+  _height : Int32,
+  _title : Bytes,
+  _title_length : UInt64,
+  _max_drawables : Int32,
+) -> Int64 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_surface_configure(
+  surface : Int64,
+  pixel_format : UInt64,
+  framebuffer_only : Int32,
+  is_opaque : Int32,
+  color_space : Int32,
+  width : Int32,
+  height : Int32,
+  scale : Double,
+) -> Int32 = "mwg_mtl_surface_configure"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_configure(
+  _surface : Int64,
+  _pixel_format : UInt64,
+  _framebuffer_only : Int32,
+  _is_opaque : Int32,
+  _color_space : Int32,
+  _width : Int32,
+  _height : Int32,
+  _scale : Double,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_surface_resize(
+  surface : Int64,
+  width : Int32,
+  height : Int32,
+  scale : Double,
+) -> Int32 = "mwg_mtl_surface_resize"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_resize(
+  _surface : Int64,
+  _width : Int32,
+  _height : Int32,
+  _scale : Double,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+#borrow(out_state)
+extern "C" fn mtl_surface_poll(
+  surface : Int64,
+  out_state : FixedArray[Int32],
+) -> Int32 = "mwg_mtl_surface_poll"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_poll(_surface : Int64, _out_state : FixedArray[Int32]) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_surface_scale(surface : Int64) -> Double = "mwg_mtl_surface_scale"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_scale(_surface : Int64) -> Double {
+  1.0
+}
+
+///|
+#cfg(target="native")
+#borrow(out_handles)
+extern "C" fn mtl_surface_acquire(
+  surface : Int64,
+  out_handles : FixedArray[Int64],
+) -> Int32 = "mwg_mtl_surface_acquire"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_acquire(
+  _surface : Int64,
+  _out_handles : FixedArray[Int64],
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_surface_present(queue : Int64, drawable : Int64) -> Int32 = "mwg_mtl_surface_present"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_present(_queue : Int64, _drawable : Int64) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_surface_release_drawable(drawable : Int64) = "mwg_mtl_surface_release_drawable"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_release_drawable(_drawable : Int64) -> Unit {
+
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_surface_destroy(surface : Int64) = "mwg_mtl_surface_destroy"
+
+///|
+#cfg(not(target="native"))
+fn mtl_surface_destroy(_surface : Int64) -> Unit {
+
+}

@@ -78,6 +78,7 @@ pub struct Backend {
   compute_pipelines : Map[UInt64, ComputePipelineRecord]
   render_pipelines : Map[UInt64, RenderPipelineRecord]
   samplers : Map[UInt64, SamplerRecord]
+  pending_surface_textures : Map[UInt64, Int64]
   mut next_id : UInt64
 }
 
@@ -106,6 +107,7 @@ pub fn open() -> Backend {
       compute_pipelines: Map([]),
       render_pipelines: Map([]),
       samplers: Map([]),
+      pending_surface_textures: Map([]),
       next_id: 1UL,
     }
   }
@@ -131,6 +133,7 @@ pub fn open() -> Backend {
       compute_pipelines: Map([]),
       render_pipelines: Map([]),
       samplers: Map([]),
+      pending_surface_textures: Map([]),
       next_id: 1UL,
     }
   }
@@ -148,6 +151,7 @@ pub fn open() -> Backend {
     compute_pipelines: Map([]),
     render_pipelines: Map([]),
     samplers: Map([]),
+    pending_surface_textures: Map([]),
     next_id: 1UL,
   }
 }
@@ -256,6 +260,12 @@ pub fn Backend::close(self : Backend) -> Unit {
       texture.destroyed = true
     }
   }
+  for _, handle in self.pending_surface_textures {
+    if handle != 0L {
+      mtl_texture_destroy(handle)
+    }
+  }
+  self.pending_surface_textures.clear()
   if self.queue != 0L {
     mtl_queue_destroy(self.queue)
     self.queue = 0L
@@ -462,11 +472,23 @@ pub impl @hal.Hal for Backend with fn create_texture(self, descriptor) -> @types
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn adopt_texture(self, _id, _descriptor) -> Unit raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn adopt_texture(self, id, descriptor) -> Unit raise @hal.HalError {
   self.require_available()
-  raise @hal.HalError::unsupported(
-    "metal: surface textures are not implemented yet",
-  )
+  match self.pending_surface_textures.get(id.raw()) {
+    Some(handle) => {
+      self.pending_surface_textures.remove(id.raw())
+      self.textures[id.raw()] = {
+        handle,
+        descriptor,
+        storage_mode: 2UL,
+        destroyed: false,
+      }
+    }
+    None =>
+      raise @hal.HalError::missing(
+        "metal: surface texture \{id.raw()} was not acquired from this backend",
+      )
+  }
 }
 
 ///|
