@@ -167,6 +167,21 @@ fn Backend::texture(
 }
 
 ///|
+fn Backend::texture_for_view(
+  self : Backend,
+  id : @types.TextureViewId,
+) -> TextureRecord raise @hal.HalError {
+  match self.views.get(id.raw()) {
+    Some(view) =>
+      match self.textures.get(view.texture) {
+        Some(texture) if !texture.destroyed => texture
+        _ => raise @hal.HalError::missing("metal texture for view \{id.raw()}")
+      }
+    None => raise @hal.HalError::missing("metal texture view \{id.raw()}")
+  }
+}
+
+///|
 fn Backend::require_available(self : Backend) -> Unit raise @hal.HalError {
   if !self.available() {
     raise @hal.HalError::unsupported(self.reason())
@@ -608,6 +623,40 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
             clear.size.height.reinterpret_as_uint().to_uint64(),
             clear.size.depth_or_array_layers.reinterpret_as_uint().to_uint64(),
             row_bytes.reinterpret_as_uint().to_uint64(),
+          ) ==
+          0 {
+          raise @hal.HalError::failed(last_mtl_error())
+        }
+      }
+      @types.Command::RenderPass(pass) => {
+        if pass.color_attachments.is_empty() || !pass.commands.is_empty() {
+          raise @hal.HalError::unsupported(
+            "metal: only clear-only render passes are implemented",
+          )
+        }
+        if pass.color_attachments.length() > 1 {
+          raise @hal.HalError::unsupported(
+            "metal: multiple color attachments are not implemented yet",
+          )
+        }
+        let attachment = pass.color_attachments[0]
+        match attachment.load_op {
+          @types.LoadOp::Clear => ()
+          @types.LoadOp::Load =>
+            raise @hal.HalError::unsupported(
+              "metal: render passes without a clear are not implemented yet",
+            )
+        }
+        let texture = self.texture_for_view(attachment.view)
+        if mtl_clear_texture_render(
+            self.queue,
+            texture.handle,
+            attachment.clear_value.r,
+            attachment.clear_value.g,
+            attachment.clear_value.b,
+            attachment.clear_value.a,
+            0UL,
+            0UL,
           ) ==
           0 {
           raise @hal.HalError::failed(last_mtl_error())

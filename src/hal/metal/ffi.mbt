@@ -338,6 +338,34 @@ fn mtl_blit_clear_texture(
 
 ///|
 #cfg(target="native")
+extern "C" fn mtl_clear_texture_render(
+  queue : Int64,
+  texture : Int64,
+  red : Double,
+  green : Double,
+  blue : Double,
+  alpha : Double,
+  mip : UInt64,
+  slice : UInt64,
+) -> Int32 = "mwg_mtl_clear_texture_render"
+
+///|
+#cfg(not(target="native"))
+fn mtl_clear_texture_render(
+  _queue : Int64,
+  _texture : Int64,
+  _red : Double,
+  _green : Double,
+  _blue : Double,
+  _alpha : Double,
+  _mip : UInt64,
+  _slice : UInt64,
+) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
 extern "C" fn mtl_command_end(queue : Int64) -> Int32 = "mwg_mtl_command_end"
 
 ///|

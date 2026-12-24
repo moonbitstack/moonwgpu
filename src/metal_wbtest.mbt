@@ -212,3 +212,44 @@ test "metal buffer and texture copies keep the expected bytes" {
     }
   }
 }
+
+///|
+test "metal clear render pass writes the requested colour" {
+  match metal_device_for_test() {
+    None => return
+    Some((backend, device)) => {
+      let texture = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=2, height=2),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let view = texture.create_view()
+      let encoder = device.create_command_encoder(label="metal clear")
+      let pass = encoder.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=view.id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::new(r=0.2, g=0.4, b=0.6, a=1.0),
+          ),
+        ]),
+      )
+      pass.end()
+      device.queue().submit(command_buffers=[encoder.finish()])
+      let readback = backend.read_texture(
+        texture.id(),
+        @types.Origin3d::new(),
+        @types.Extent3d::new(width=2, height=2),
+        0,
+      )
+      assert_eq(readback[0], b'\x33')
+      assert_eq(readback[1], b'\x66')
+      assert_eq(readback[2], b'\x99')
+      assert_eq(readback[3], b'\xff')
+      backend.close()
+    }
+  }
+}

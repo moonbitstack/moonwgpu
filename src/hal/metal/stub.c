@@ -57,6 +57,13 @@ typedef struct {
   MTLSize size;
 } MTLRegion;
 
+typedef struct {
+  double red;
+  double green;
+  double blue;
+  double alpha;
+} MTLClearColor;
+
 typedef ObjectiveCObject (*MsgSendObject0)(ObjectiveCObject, Selector);
 typedef ObjectiveCObject (*MsgSendObject2U)(
   ObjectiveCObject,
@@ -74,6 +81,11 @@ typedef ObjectiveCObject (*MsgSendObject3U)(
 typedef void *(*MsgSendPointer0)(ObjectiveCObject, Selector);
 typedef void (*MsgSendVoid0)(ObjectiveCObject, Selector);
 typedef void (*MsgSendVoid1)(ObjectiveCObject, Selector, ObjectiveCObject);
+typedef void (*MsgSendSetClearColor)(
+  ObjectiveCObject,
+  Selector,
+  MTLClearColor
+);
 typedef void (*MsgSendVoid2U)(
   ObjectiveCObject,
   Selector,
@@ -246,6 +258,14 @@ static void msg_void0(ObjectiveCObject object, const char *name) {
   ((MsgSendVoid0)g_msg_send)(object, sel(name));
 }
 
+static ObjectiveCObject msg1object(
+  ObjectiveCObject object,
+  const char *name,
+  ObjectiveCObject argument
+) {
+  return ((MsgSendSetObject1)g_msg_send)(object, sel(name), argument);
+}
+
 typedef struct MtlBuffer {
   ObjectiveCObject object;
   NSUInteger length;
@@ -270,6 +290,7 @@ typedef struct MtlQueue {
   struct MtlPending *pending;
   struct MtlRetained *retained;
   struct MtlBuffer *temp_buffers;
+  void *pool;
   struct MtlQueue *next;
   int live;
 } MtlQueue;
@@ -346,7 +367,6 @@ int64_t mwg_mtl_device_create(void) {
     mtl_error("metal: no default Metal device is available");
     return 0;
   }
-  msg0(device, "retain");
   return (int64_t)(intptr_t)device;
 }
 
@@ -492,11 +512,15 @@ int32_t mwg_mtl_command_begin(int64_t queue_handle) {
     mtl_error("metal: a command buffer is already open");
     return 0;
   }
+  queue->pool = g_pool_push();
   ObjectiveCObject buffer = msg0(queue->queue, "commandBuffer");
   if (!buffer) {
+    g_pool_pop(queue->pool);
+    queue->pool = NULL;
     mtl_error("metal: failed to create a command buffer");
     return 0;
   }
+  msg0(buffer, "retain");
   queue->command_buffer = buffer;
   return 1;
 }
@@ -802,6 +826,79 @@ int32_t mwg_mtl_blit_clear_texture(
   );
 }
 
+int32_t mwg_mtl_clear_texture_render(
+  int64_t queue_handle,
+  int64_t texture_handle,
+  double red,
+  double green,
+  double blue,
+  double alpha,
+  NSUInteger mip,
+  NSUInteger slice
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  MtlTexture *texture = find_texture(texture_handle);
+  if (!queue || !queue->command_buffer || !texture || !texture->live) {
+    mtl_error("metal: no command buffer or texture for a render clear");
+    return 0;
+  }
+  ObjectiveCObject descriptor_class = g_object_class("MTLRenderPassDescriptor");
+  if (!descriptor_class) {
+    mtl_error("metal: MTLRenderPassDescriptor is unavailable");
+    return 0;
+  }
+  ObjectiveCObject descriptor = ((ObjectiveCObject (*)(ObjectiveCObject, Selector))
+      g_msg_send)(descriptor_class, sel("renderPassDescriptor"));
+  if (!descriptor) {
+    mtl_error("metal: failed to create a render pass descriptor");
+    return 0;
+  }
+  ObjectiveCObject attachments = msg0(descriptor, "colorAttachments");
+  if (!attachments) {
+    mtl_error("metal: the render pass has no color attachments");
+    return 0;
+  }
+  typedef ObjectiveCObject (*MsgSendSubscript)(
+    ObjectiveCObject,
+    Selector,
+    NSUInteger
+  );
+  ObjectiveCObject attachment = ((MsgSendSubscript)g_msg_send)(
+    attachments,
+    sel("objectAtIndexedSubscript:"),
+    0UL
+  );
+  if (!attachment) {
+    mtl_error("metal: failed to read color attachment zero");
+    return 0;
+  }
+  ((MsgSendSetObject1)g_msg_send)(
+    attachment,
+    sel("setTexture:"),
+    texture->object
+  );
+  ((MsgSendSetU1)g_msg_send)(attachment, sel("setLevel:"), mip);
+  ((MsgSendSetU1)g_msg_send)(attachment, sel("setSlice:"), slice);
+  ((MsgSendSetU1)g_msg_send)(attachment, sel("setLoadAction:"), 2UL);
+  ((MsgSendSetU1)g_msg_send)(attachment, sel("setStoreAction:"), 1UL);
+  MTLClearColor color = { red, green, blue, alpha };
+  ((MsgSendSetClearColor)g_msg_send)(
+    attachment,
+    sel("setClearColor:"),
+    color
+  );
+  ObjectiveCObject encoder = msg1object(
+    queue->command_buffer,
+    "renderCommandEncoderWithDescriptor:",
+    descriptor
+  );
+  if (!encoder) {
+    mtl_error("metal: failed to create a render command encoder");
+    return 0;
+  }
+  msg_void0(encoder, "endEncoding");
+  return 1;
+}
 int32_t mwg_mtl_command_end(int64_t queue_handle) {
   MtlQueue *queue = find_queue(queue_handle);
   if (!queue || !queue->command_buffer) {
@@ -815,6 +912,10 @@ int32_t mwg_mtl_command_end(int64_t queue_handle) {
   ObjectiveCObject buffer = queue->command_buffer;
   queue->command_buffer = NULL;
   msg_void0(buffer, "commit");
+  if (queue->pool) {
+    g_pool_pop(queue->pool);
+    queue->pool = NULL;
+  }
   MtlPending *pending = calloc(1, sizeof(MtlPending));
   if (!pending) {
     mtl_error("metal: out of host memory for the completion record");
@@ -838,6 +939,10 @@ int32_t mwg_mtl_command_abort(int64_t queue_handle) {
   if (queue->command_buffer) {
     msg_void0(queue->command_buffer, "release");
     queue->command_buffer = NULL;
+  }
+  if (queue->pool) {
+    g_pool_pop(queue->pool);
+    queue->pool = NULL;
   }
   return 1;
 }
@@ -1129,6 +1234,9 @@ int32_t mwg_mtl_blit_copy_texture_to_texture(int64_t q, int64_t s, unsigned long
 }
 int32_t mwg_mtl_blit_clear_texture(int64_t q, int64_t t, unsigned long m, unsigned long sl, unsigned long ox, unsigned long oy, unsigned long oz, unsigned long w, unsigned long h, unsigned long dep, unsigned long rb) {
   (void)q; (void)t; (void)m; (void)sl; (void)ox; (void)oy; (void)oz; (void)w; (void)h; (void)dep; (void)rb; return 0;
+}
+int32_t mwg_mtl_clear_texture_render(int64_t q, int64_t t, double r, double g, double b, double a, unsigned long m, unsigned long s) {
+  (void)q; (void)t; (void)r; (void)g; (void)b; (void)a; (void)m; (void)s; return 0;
 }
 int32_t mwg_mtl_command_end(int64_t q) { (void)q; return 0; }
 int32_t mwg_mtl_command_abort(int64_t q) { (void)q; return 0; }

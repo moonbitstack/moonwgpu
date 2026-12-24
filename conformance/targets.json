@@ -3,29 +3,29 @@
   "backends": [
     {
       "backend": "wasm",
-      "total": 210,
-      "passed": 210,
+      "total": 211,
+      "passed": 211,
       "failed": 0,
       "exit": 0
     },
     {
       "backend": "wasm-gc",
-      "total": 210,
-      "passed": 210,
+      "total": 211,
+      "passed": 211,
       "failed": 0,
       "exit": 0
     },
     {
       "backend": "js",
-      "total": 210,
-      "passed": 210,
+      "total": 211,
+      "passed": 211,
       "failed": 0,
       "exit": 0
     },
     {
       "backend": "native",
-      "total": 210,
-      "passed": 210,
+      "total": 211,
+      "passed": 211,
       "failed": 0,
       "exit": 0
     }
