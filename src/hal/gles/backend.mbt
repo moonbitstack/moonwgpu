@@ -301,7 +301,12 @@ pub impl @hal.Hal for Backend with fn create_sampler(self, _descriptor) -> @type
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> @types.ShaderModuleId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_shader_module(
+  self,
+  descriptor,
+  features? : @types.Features,
+) -> @types.ShaderModuleId raise @hal.HalError {
+  ignore(features)
   if !self.available() {
     raise @hal.HalError::unsupported(self.reason_str)
   }

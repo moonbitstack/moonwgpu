@@ -975,6 +975,55 @@ fn Backend::compile_or_cache_library(
 }
 
 ///|
+/// Builtins carried by struct fields are not part of an entry point's
+/// argument/result binding, so the compiler's own validation cannot see them.
+/// Check them here against the features enabled on the device.
+fn shader_binding_feature_error(
+  shader : @moonnaga.Module,
+  enabled : @types.Features,
+) -> String? {
+  let mut uses_clip = false
+  let mut uses_primitive = false
+  for i in 0..<shader.types.len() {
+    match shader.type_inner(@moonnaga.Handle::new(i)) {
+      @moonnaga.Struct(structure) =>
+        for field in structure.members {
+          match field.binding {
+            Some(@moonnaga.BuiltIn(@moonnaga.ClipDistance)) => uses_clip = true
+            Some(@moonnaga.BuiltIn(@moonnaga.PrimitiveIndex)) =>
+              uses_primitive = true
+            _ => ()
+          }
+        }
+      _ => ()
+    }
+  }
+  for i in 0..<shader.functions.len() {
+    let function = shader.functions.get(@moonnaga.Handle::new(i))
+    for argument in function.arguments {
+      match argument.binding {
+        Some(@moonnaga.BuiltIn(@moonnaga.ClipDistance)) => uses_clip = true
+        Some(@moonnaga.BuiltIn(@moonnaga.PrimitiveIndex)) =>
+          uses_primitive = true
+        _ => ()
+      }
+    }
+    match function.result.binding {
+      Some(@moonnaga.BuiltIn(@moonnaga.ClipDistance)) => uses_clip = true
+      Some(@moonnaga.BuiltIn(@moonnaga.PrimitiveIndex)) => uses_primitive = true
+      _ => ()
+    }
+  }
+  if uses_clip && !enabled.contains(@types.FeatureName::ClipDistances) {
+    return Some("metal: `clip_distances` requires the clip-distances feature")
+  }
+  if uses_primitive && !enabled.contains(@types.FeatureName::PrimitiveIndex) {
+    return Some("metal: `primitive_index` requires the primitive-index feature")
+  }
+  None
+}
+
+///|
 fn Backend::library_for_plan(
   self : Backend,
   record : ShaderRecord,
@@ -1012,8 +1061,13 @@ fn Backend::library_for_plan(
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> @types.ShaderModuleId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_shader_module(
+  self,
+  descriptor,
+  features? : @types.Features,
+) -> @types.ShaderModuleId raise @hal.HalError {
   self.require_available()
+  let enabled = features.unwrap_or(self.features())
   let id = self.allocate()
   match descriptor.code {
     @types.ShaderSource::SpirV(_) =>
@@ -1030,14 +1084,18 @@ pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> 
             line_pos=e.column,
           )
         Ok(shader) => {
+          match shader_binding_feature_error(shader, enabled) {
+            Some(message) => return self.shader_error(id, message)
+            None => ()
+          }
           let shader_caps : @valid.Capabilities = {
-            f16: self.caps.supports_apple3 || self.caps.supports_mac2,
+            f16: enabled.contains(@types.FeatureName::ShaderF16),
             f64: false,
             int64: false,
             push_constant: true,
-            clip_distances: true,
+            clip_distances: enabled.contains(@types.FeatureName::ClipDistances),
             dual_source_blending: false,
-            subgroups: self.caps.supports_apple6 || self.caps.supports_mac2,
+            subgroups: enabled.contains(@types.FeatureName::Subgroups),
           }
           match @valid.validate(shader, capabilities=shader_caps) {
             Err(e) =>

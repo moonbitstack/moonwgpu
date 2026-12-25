@@ -2208,7 +2208,10 @@ test "metal optional features: swizzle, rg11b10ufloat, bgra8 storage, depth-clip
     @types.Features::of(@types.FeatureName::TextureComponentSwizzle) |
     @types.Features::of(@types.FeatureName::ShaderF16) |
     @types.Features::of(@types.FeatureName::Subgroups) |
-    @types.Features::of(@types.FeatureName::IndirectFirstInstance)
+    @types.Features::of(@types.FeatureName::IndirectFirstInstance) |
+    @types.Features::of(@types.FeatureName::ClipDistances) |
+    @types.Features::of(@types.FeatureName::PrimitiveIndex) |
+    @types.Features::of(@types.FeatureName::Float32Blendable)
   match metal_device_with_features(needed) {
     None => return
     Some((backend, adapter, device)) => {
@@ -2262,6 +2265,102 @@ test "metal optional features: swizzle, rg11b10ufloat, bgra8 storage, depth-clip
         _ => false
       }
       assert_true(bgra_storage_refused)
+      let f16_wgsl =
+        #|enable f16;
+        #|@compute @workgroup_size(1)
+        #|fn main() {
+        #|  let value: f16 = 1.0h;
+        #|}
+      let f16_refused = plain.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=f16_wgsl),
+      )
+      assert_true(f16_refused.get_compilation_info().has_errors())
+      let subgroups_wgsl =
+        #|enable subgroups;
+        #|@compute @workgroup_size(1)
+        #|fn main() {
+        #|  let value = subgroupAdd(1u);
+        #|}
+      let subgroups_refused = plain.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=subgroups_wgsl),
+      )
+      assert_true(subgroups_refused.get_compilation_info().has_errors())
+      let clip_wgsl =
+        #|enable clip_distances;
+        #|struct VertexOut {
+        #|  @builtin(position) position: vec4<f32>,
+        #|  @builtin(clip_distances) clip: array<f32, 1>,
+        #|}
+        #|@vertex
+        #|fn main() -> VertexOut {
+        #|  var out: VertexOut;
+        #|  out.position = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        #|  out.clip[0] = 0.5;
+        #|  return out;
+        #|}
+      let clip_refused = plain.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=clip_wgsl),
+      )
+      assert_true(clip_refused.get_compilation_info().has_errors())
+      let clip_enabled_wgsl =
+        #|enable clip_distances;
+        #|struct VertexOut {
+        #|  @builtin(position) position: vec4<f32>,
+        #|  @builtin(clip_distances) clip: array<f32, 1>,
+        #|}
+        #|@vertex
+        #|fn vs(@builtin(vertex_index) idx: u32) -> VertexOut {
+        #|  var x = -1.0;
+        #|  var y = -1.0;
+        #|  if (idx == 1u) { x = 3.0; }
+        #|  if (idx == 2u) { y = 3.0; }
+        #|  var out: VertexOut;
+        #|  out.position = vec4<f32>(x, y, 0.0, 1.0);
+        #|  out.clip[0] = -1.0;
+        #|  return out;
+        #|}
+        #|@fragment
+        #|fn fs() -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(1.0, 0.0, 0.0, 1.0);
+        #|}
+      let clip_shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=clip_enabled_wgsl),
+      )
+      assert_false(clip_shader.get_compilation_info().has_errors())
+      let primitive_wgsl =
+        #|@vertex
+        #|fn vs(@builtin(vertex_index) idx: u32) -> @builtin(position) vec4<f32> {
+        #|  var x = -1.0;
+        #|  var y = -1.0;
+        #|  if (idx == 1u) { x = 3.0; }
+        #|  if (idx == 2u) { y = 3.0; }
+        #|  return vec4<f32>(x, y, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs(@builtin(primitive_index) idx: u32) -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(f32(idx + 1u) / 4.0, 0.0, 0.0, 1.0);
+        #|}
+      let primitive_shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=primitive_wgsl),
+      )
+      assert_false(primitive_shader.get_compilation_info().has_errors())
+      let float_blend_wgsl =
+        #|@vertex
+        #|fn vs(@builtin(vertex_index) idx: u32) -> @builtin(position) vec4<f32> {
+        #|  var x = -1.0;
+        #|  var y = -1.0;
+        #|  if (idx == 1u) { x = 3.0; }
+        #|  if (idx == 2u) { y = 3.0; }
+        #|  return vec4<f32>(x, y, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs() -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(0.5, 0.25, 0.125, 1.0);
+        #|}
+      let float_blend_shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=float_blend_wgsl),
+      )
+      assert_false(float_blend_shader.get_compilation_info().has_errors())
 
       // 1. Positive: Rg11b10ufloat render attachment clear + readback
       let rg11 = device.create_texture(
@@ -2564,6 +2663,151 @@ test "metal optional features: swizzle, rg11b10ufloat, bgra8 storage, depth-clip
       // Flipped row 1 came from source row 0: premultiplied (200*128/255=100, 100*128/255=50, 0, 128)
       assert_eq(texel_at(ext_rb, 2), texel(100, 50, 0, 128))
       assert_eq(texel_at(ext_rb, 3), texel(0, 200, 100, 255))
+
+      // 5. Positive: clip_distances clips the whole triangle (clear stays visible).
+      let clip_target = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=8, height=8),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let clip_layout = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[]),
+      )
+      let clip_pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=clip_layout.id(),
+          vertex=@types.VertexState::new(
+            shader=clip_shader.id(),
+            entry_point="vs",
+          ),
+          fragment=@types.FragmentState::new(
+            shader=clip_shader.id(),
+            entry_point="fs",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      let clip_enc = device.create_command_encoder(label="clip-distances")
+      let clip_pass = clip_enc.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=clip_target.create_view().id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+          ),
+        ]),
+      )
+      clip_pass.set_pipeline(pipeline=clip_pipeline)
+      clip_pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+      clip_pass.end()
+      device.queue().submit(command_buffers=[clip_enc.finish()])
+      let clip_pixels = backend.texture_bytes(clip_target.id())
+      assert_eq(texel_at(clip_pixels, 0), texel(0, 0, 0, 255))
+
+      // 6. Positive: primitive_index is available to the fragment stage.
+      let primitive_target = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let primitive_pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=clip_layout.id(),
+          vertex=@types.VertexState::new(
+            shader=primitive_shader.id(),
+            entry_point="vs",
+          ),
+          fragment=@types.FragmentState::new(
+            shader=primitive_shader.id(),
+            entry_point="fs",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba8unorm,
+              ),
+            ],
+          ),
+        ),
+      )
+      let primitive_enc = device.create_command_encoder(label="primitive-index")
+      let primitive_pass = primitive_enc.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=primitive_target.create_view().id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+          ),
+        ]),
+      )
+      primitive_pass.set_pipeline(pipeline=primitive_pipeline)
+      primitive_pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+      primitive_pass.end()
+      device.queue().submit(command_buffers=[primitive_enc.finish()])
+      let primitive_pixels = backend.texture_bytes(primitive_target.id())
+      assert_eq(texel_at(primitive_pixels, 0), texel(64, 0, 0, 255))
+
+      // 7. Positive: float32-blendable creates and renders to Rgba32float.
+      let blend_target = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba32float,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let blend_pipeline = device.create_render_pipeline(
+        descriptor=@types.RenderPipelineDescriptor::new(
+          layout=clip_layout.id(),
+          vertex=@types.VertexState::new(
+            shader=float_blend_shader.id(),
+            entry_point="vs",
+          ),
+          fragment=@types.FragmentState::new(
+            shader=float_blend_shader.id(),
+            entry_point="fs",
+            targets=[
+              @types.ColorTargetState::new(
+                format=@types.TextureFormat::Rgba32float,
+                blend=@types.BlendState::new(
+                  color=@types.BlendComponent::new(
+                    src_factor=@types.BlendFactor::Src,
+                    dst_factor=@types.BlendFactor::One,
+                  ),
+                  alpha=@types.BlendComponent::new(
+                    src_factor=@types.BlendFactor::One,
+                    dst_factor=@types.BlendFactor::Zero,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      )
+      let blend_enc = device.create_command_encoder(label="float32-blendable")
+      let blend_pass = blend_enc.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=blend_target.create_view().id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+          ),
+        ]),
+      )
+      blend_pass.set_pipeline(pipeline=blend_pipeline)
+      blend_pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
+      blend_pass.end()
+      device.queue().submit(command_buffers=[blend_enc.finish()])
+      let blend_pixels = backend.texture_bytes(blend_target.id())
+      assert_true(blend_pixels.length() > 0)
       backend.close()
     }
   }

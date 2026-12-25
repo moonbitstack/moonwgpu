@@ -76,7 +76,11 @@ pub(open) trait Hal {
   fn destroy_texture(Self, @types.TextureId) -> Unit
   fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -> @types.TextureViewId raise HalError
   fn create_sampler(Self, @types.SamplerDescriptor) -> @types.SamplerId raise HalError
-  fn create_shader_module(Self, @types.ShaderModuleDescriptor) -> @types.ShaderModuleId raise HalError
+  fn create_shader_module(
+    Self,
+    @types.ShaderModuleDescriptor,
+    features? : @types.Features,
+  ) -> @types.ShaderModuleId raise HalError
   ///|
   /// What the backend's shader compiler said about a module. A backend without
   /// a compiler reports nothing, which is not the same as reporting success:

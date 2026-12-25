@@ -325,7 +325,12 @@ pub impl @hal.Hal for Backend with fn create_sampler(self, descriptor) -> @types
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> @types.ShaderModuleId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_shader_module(
+  self,
+  descriptor,
+  features? : @types.Features,
+) -> @types.ShaderModuleId raise @hal.HalError {
+  let enabled = features.unwrap_or(self.features)
   let msgs : Array[@types.CompilationMessage] = match descriptor.code {
     @types.ShaderSource::Wgsl(source) =>
       match @compile.parse(source) {
@@ -339,7 +344,16 @@ pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> 
             ),
           ]
         Ok(shader) =>
-          match @valid.validate(shader, capabilities=@valid.capabilities_all) {
+          match
+            @valid.validate(shader, capabilities={
+              f16: enabled.contains(@types.ShaderF16),
+              f64: false,
+              int64: false,
+              push_constant: true,
+              clip_distances: enabled.contains(@types.ClipDistances),
+              dual_source_blending: enabled.contains(@types.DualSourceBlending),
+              subgroups: enabled.contains(@types.Subgroups),
+            }) {
             Err(e) =>
               [
                 @types.CompilationMessage::new(

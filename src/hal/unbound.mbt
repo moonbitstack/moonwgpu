@@ -103,7 +103,12 @@ pub impl Hal for Unbound with fn create_sampler(self, _descriptor) -> @types.Sam
 }
 
 ///|
-pub impl Hal for Unbound with fn create_shader_module(self, _descriptor) -> @types.ShaderModuleId raise HalError {
+pub impl Hal for Unbound with fn create_shader_module(
+  self,
+  _descriptor,
+  features? : @types.Features,
+) -> @types.ShaderModuleId raise HalError {
+  ignore(features)
   raise HalError::unsupported(self.reason())
 }
 

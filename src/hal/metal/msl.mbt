@@ -1815,6 +1815,8 @@ fn msl_struct_declarations(
         out.push("struct " + msl_struct_name(handle) + " {")
         for j, field in structure.members {
           let mut attr = ""
+          let mut array_suffix = ""
+          let mut field_type = msl_type(shader, field.ty)
           match field.binding {
             Some(@moonnaga.Location(location)) =>
               if mode == 1 {
@@ -1827,17 +1829,40 @@ fn msl_struct_declarations(
               }
             Some(@moonnaga.BuiltIn(builtin)) =>
               match msl_builtin_attribute(builtin) {
-                Some(text) => attr = " " + text
+                Some(text) =>
+                  if builtin == @moonnaga.ClipDistance {
+                    match shader.type_inner(field.ty) {
+                      @moonnaga.Array(array) =>
+                        match array.size {
+                          @moonnaga.Fixed(count) => {
+                            field_type = msl_type(shader, array.base)
+                            array_suffix = " [" + count.to_string() + "]"
+                            attr = " " + text
+                          }
+                          _ =>
+                            raise Unsupported(
+                              "metal: clip_distance must be a fixed-size array",
+                            )
+                        }
+                      _ =>
+                        raise Unsupported(
+                          "metal: clip_distance must be a fixed-size array",
+                        )
+                    }
+                  } else {
+                    attr = " " + text
+                  }
                 None => ()
               }
             None => ()
           }
           out.push(
             "  " +
-            msl_type(shader, field.ty) +
+            field_type +
             " m_" +
             j.to_string() +
             attr +
+            array_suffix +
             ";",
           )
         }

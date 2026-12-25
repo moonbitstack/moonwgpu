@@ -566,7 +566,7 @@ pub fn Hub::create_shader_module(
       )
     }
   }
-  let id = self.backend.create_shader_module(descriptor) catch {
+  let id = self.backend.create_shader_module(descriptor, features=self.features) catch {
     error => raise self.report(Refused::from_hal(error))
   }
   self.shader_modules[id.raw()] = { descriptor, }
