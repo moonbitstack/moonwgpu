@@ -119,6 +119,33 @@ test "an indirect buffer without INDIRECT is refused" {
 }
 
 ///|
+test "a non-zero first instance needs indirect-first-instance" {
+  let device = device()
+  let (pipeline, view) = triangle_pipeline(device)
+  let encoder = device.create_command_encoder()
+  let pass = encoder.begin_render_pass(
+    descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+      @types.ColorAttachment::new(view=view.id()),
+    ]),
+  )
+  pass.set_pipeline(pipeline~)
+  pass.draw(
+    arguments=@types.DrawArguments::new(vertex_count=3, first_instance=2),
+  )
+  pass.end()
+  try {
+    device.queue().submit(command_buffers=[encoder.finish()])
+    fail("first_instance was not enabled")
+  } catch {
+    @core.Refused::Validation(kind~, at~, ..) => {
+      assert_eq(kind, @types.MissingFeature)
+      assert_eq(at, "draw.firstInstance")
+    }
+    _ => fail("wrong refusal")
+  }
+}
+
+///|
 test "a bundle replays the draw it recorded" {
   let device = device()
   let (pipeline, view) = triangle_pipeline(device)

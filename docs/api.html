@@ -1557,7 +1557,7 @@
   fn destroy_texture(Self, @types.TextureId) -&gt; Unit
   fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -&gt; @types.TextureViewId raise HalError
   fn create_sampler(Self, @types.SamplerDescriptor) -&gt; @types.SamplerId raise HalError
-  fn create_shader_module(Self, @types.ShaderModuleDescriptor) -&gt; @types.ShaderModuleId raise HalError
+  fn create_shader_module(Self, @types.ShaderModuleDescriptor, features? : @types.Features) -&gt; @types.ShaderModuleId raise HalError
   fn compilation_info(Self, @types.ShaderModuleId) -&gt; Array[@types.CompilationMessage]
   fn create_bind_group_layout(Self, @types.BindGroupLayoutDescriptor) -&gt; @types.BindGroupLayoutId raise HalError
   fn create_bind_group(Self, @types.BindGroupDescriptor) -&gt; @types.BindGroupId raise HalError

@@ -2265,6 +2265,21 @@ test "metal optional features: swizzle, rg11b10ufloat, bgra8 storage, depth-clip
         _ => false
       }
       assert_true(bgra_storage_refused)
+      let depth32_refused = try {
+        plain.create_texture(
+          descriptor=@types.TextureDescriptor::new(
+            size=@types.Extent3d::new(width=4, height=4),
+            format=@types.TextureFormat::Depth32floatStencil8,
+            usage=@types.TextureUsages::render_attachment(),
+          ),
+        )
+        |> ignore
+        false
+      } catch {
+        @core.Refused::Validation(kind=@types.MissingFeature, ..) => true
+        _ => false
+      }
+      assert_true(depth32_refused)
       let f16_wgsl =
         #|enable f16;
         #|@compute @workgroup_size(1)
@@ -2361,6 +2376,25 @@ test "metal optional features: swizzle, rg11b10ufloat, bgra8 storage, depth-clip
         descriptor=@types.ShaderModuleDescriptor::wgsl(source=float_blend_wgsl),
       )
       assert_false(float_blend_shader.get_compilation_info().has_errors())
+      let depth32 = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Depth32floatStencil8,
+          usage=@types.TextureUsages::render_attachment(),
+        ),
+      )
+      let depth_view = depth32.create_view(
+        descriptor=@types.TextureViewDescriptor::new(
+          aspect=@types.TextureAspect::DepthOnly,
+        ),
+      )
+      let stencil_view = depth32.create_view(
+        descriptor=@types.TextureViewDescriptor::new(
+          aspect=@types.TextureAspect::StencilOnly,
+        ),
+      )
+      assert_eq(depth_view.format(), @types.TextureFormat::Depth32float)
+      assert_eq(stencil_view.format(), @types.TextureFormat::Stencil8)
 
       // 1. Positive: Rg11b10ufloat render attachment clear + readback
       let rg11 = device.create_texture(
@@ -2754,6 +2788,32 @@ test "metal optional features: swizzle, rg11b10ufloat, bgra8 storage, depth-clip
       device.queue().submit(command_buffers=[primitive_enc.finish()])
       let primitive_pixels = backend.texture_bytes(primitive_target.id())
       assert_eq(texel_at(primitive_pixels, 0), texel(64, 0, 0, 255))
+
+      // 6b. Positive: a non-zero first_instance is accepted when enabled.
+      let instance_target = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let instance_enc = device.create_command_encoder(label="first-instance")
+      let instance_pass = instance_enc.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=instance_target.create_view().id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::black(),
+          ),
+        ]),
+      )
+      instance_pass.set_pipeline(pipeline=primitive_pipeline)
+      instance_pass.draw(
+        arguments=@types.DrawArguments::new(vertex_count=3, first_instance=1),
+      )
+      instance_pass.end()
+      device.queue().submit(command_buffers=[instance_enc.finish()])
 
       // 7. Positive: float32-blendable creates and renders to Rgba32float.
       let blend_target = device.create_texture(

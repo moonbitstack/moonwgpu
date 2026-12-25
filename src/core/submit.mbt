@@ -427,6 +427,14 @@ fn Hub::validate_render_pass(
           1,
           arguments.instance_count,
         )
+        require(
+          arguments.first_instance == 0 ||
+          self.features.contains(@types.IndirectFirstInstance),
+          @types.MissingFeature,
+          "draw.firstInstance",
+          "indirect-first-instance",
+          "feature disabled",
+        )
       }
       DrawIndexed(arguments) => {
         require(
@@ -449,6 +457,14 @@ fn Hub::validate_render_pass(
           "drawIndexed.instanceCount",
           1,
           arguments.instance_count,
+        )
+        require(
+          arguments.first_instance == 0 ||
+          self.features.contains(@types.IndirectFirstInstance),
+          @types.MissingFeature,
+          "drawIndexed.firstInstance",
+          "indirect-first-instance",
+          "feature disabled",
         )
       }
       SetViewport(viewport) => {

@@ -315,7 +315,7 @@ keeps the seam (`hal`'s contract) rather than pretending.
 | Limits, features and their dependencies | the specification's full tables |
 | Texture and vertex format tables | every format the specification defines |
 | Canvases (`CanvasContext`, `configure`, `getCurrentTexture`) | a frame is an ordinary texture over the host's `Surface` |
-| The same suite on `wasm`, `wasm-gc`, `js` and `native` | 234 tests on each, recorded in `conformance/targets.json` |
+| The same suite on `wasm`, `wasm-gc`, `js` and `native` | 235 tests on each, recorded in `conformance/targets.json` |
 | Driving the `js` backend from JavaScript | `src/bindings/js` plus a WebGPU-shaped facade in `conformance/js` |
 | Executing a shader | needs a WGSL front end, which is its own library (`moonnaga`); a module that arrives as SPIR-V runs today |
 | Vulkan | real: instance, device, buffers, textures, pipelines, descriptor sets, dynamic render passes, compute, read-back |
