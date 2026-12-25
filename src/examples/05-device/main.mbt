@@ -2,30 +2,56 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
-/// The four places a device is used, on a real one.
+/// The four places a device is used, on every real backend available.
 ///
-/// This is the example the other four cannot be: it opens the Vulkan backend,
-/// renders, reads the pixels back and prints what it found. Where there is no
-/// device it says so and stops, which is what a machine without a Vulkan
-/// driver sees.
+/// Metal, Vulkan and GLES are opened in turn. Each available backend runs a
+/// clear, a triangle and a compute dispatch, reads the pixels and words back,
+/// and prints what it found. A backend that is unavailable reports why.
 ///
 ///     moon run src/examples/05-device
 
 ///|
 fn main raise {
-  let backend = @vulkan.open()
-  if !backend.available() {
-    println("device:  none — \{backend.reason()}")
-    return
+  let metal = @metal.open()
+  if metal.available() {
+    println("metal:  \{metal.device_name()}")
+    run(metal, "metal:  ")
+    metal.close()
+  } else {
+    println("metal:  none — \{metal.reason()}")
   }
-  println("device:  \{backend.device_name()}")
+  let vulkan = @vulkan.open()
+  if vulkan.available() {
+    println("vulkan: \{vulkan.device_name()}")
+    run(vulkan, "vulkan: ")
+    vulkan.close()
+  } else {
+    println("vulkan: none — \{vulkan.reason()}")
+  }
+  let gles = @gles.open()
+  if gles.available() {
+    println("gles:   \{gles.renderer()}")
+    run(gles, "gles:   ")
+    gles.close()
+  } else {
+    println("gles:   none — \{gles.reason()}")
+  }
+}
+
+///|
+fn run(backend : &@hal.Hal, prefix : String) -> Unit raise {
   let device = @moonwgpu.Instance::new(backend~)
     .request_adapter()
     .request_device()
-  clear(device, backend)
-  triangle(device, backend)
-  fill(device, backend)
-  backend.close()
+  clear(device, backend, prefix)
+  if backend.name() == "gles" {
+    println(
+      "\{prefix}triangle: skipped — this backend executes clears and compute, not render pipelines",
+    )
+  } else {
+    triangle(device, backend, prefix)
+  }
+  fill(device, backend, prefix)
 }
 
 ///|
@@ -70,7 +96,11 @@ fn target_of(
 }
 
 ///|
-fn clear(device : @moonwgpu.Device, backend : @vulkan.Backend) -> Unit raise {
+fn clear(
+  device : @moonwgpu.Device,
+  backend : &@hal.Hal,
+  prefix : String,
+) -> Unit raise {
   let target = target_of(device, 4)
   let view = target.create_view()
   let encoder = device.create_command_encoder(label="clear")
@@ -85,27 +115,48 @@ fn clear(device : @moonwgpu.Device, backend : @vulkan.Backend) -> Unit raise {
   )
   pass.end()
   device.queue().submit(command_buffers=[encoder.finish()])
-  let texels = backend.texture_bytes(target.id())
+  let texels = backend.read_texture(
+    target.id(),
+    @types.Origin3d::new(),
+    target.size(),
+    0,
+  )
   println(
-    "clear:   4x4 read back as \{texels[0].to_int()},\{texels[1].to_int()},\{texels[2].to_int()},\{texels[3].to_int()}",
+    "\{prefix}clear:    4x4 read back as \{texels[0].to_int()},\{texels[1].to_int()},\{texels[2].to_int()},\{texels[3].to_int()}",
   )
 }
 
 ///|
-fn triangle(device : @moonwgpu.Device, backend : @vulkan.Backend) -> Unit raise {
+fn triangle(
+  device : @moonwgpu.Device,
+  backend : &@hal.Hal,
+  prefix : String,
+) -> Unit raise {
   let vertices = buffer_of(
     device,
     floats([-0.5, -0.5, 0.5, -0.5, 0.0, 0.5]),
     @types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
   )
+  let vertex_wgsl =
+    #|@vertex
+    #|fn main(@location(0) position: vec2<f32>) -> @builtin(position) vec4<f32> {
+    #|  return vec4<f32>(position, 0.0, 1.0);
+    #|}
+  let fragment_wgsl =
+    #|@fragment
+    #|fn main() -> @location(0) vec4<f32> {
+    #|  return vec4<f32>(1.0, 0.5, 0.25, 1.0);
+    #|}
   let vertex_shader = device.create_shader_module(
-    descriptor=@types.ShaderModuleDescriptor::spirv(
-      words=@shaders.triangle_vertex,
+    descriptor=@types.ShaderModuleDescriptor::wgsl(
+      source=vertex_wgsl,
+      label="triangle vertex",
     ),
   )
   let fragment_shader = device.create_shader_module(
-    descriptor=@types.ShaderModuleDescriptor::spirv(
-      words=@shaders.triangle_fragment,
+    descriptor=@types.ShaderModuleDescriptor::wgsl(
+      source=fragment_wgsl,
+      label="triangle fragment",
     ),
   )
   let layout = device.create_pipeline_layout(
@@ -157,18 +208,29 @@ fn triangle(device : @moonwgpu.Device, backend : @vulkan.Backend) -> Unit raise 
   pass.draw(arguments=@types.DrawArguments::new(vertex_count=3))
   pass.end()
   device.queue().submit(command_buffers=[encoder.finish()])
-  let texels = backend.texture_bytes(target.id())
+  let texels = backend.read_texture(
+    target.id(),
+    @types.Origin3d::new(),
+    target.size(),
+    0,
+  )
   let mut covered = 0
   for index in 0..<(64 * 64) {
     if texels[index * 4].to_int() == 255 {
       covered = covered + 1
     }
   }
-  println("triangle: \{covered} of 4096 pixels in the triangle's colour")
+  println(
+    "\{prefix}triangle: \{covered} of 4096 pixels in the triangle's colour",
+  )
 }
 
 ///|
-fn fill(device : @moonwgpu.Device, backend : @vulkan.Backend) -> Unit raise {
+fn fill(
+  device : @moonwgpu.Device,
+  backend : &@hal.Hal,
+  prefix : String,
+) -> Unit raise {
   let size = 4096
   let storage = device.create_buffer(
     descriptor=@types.BufferDescriptor::new(
@@ -182,8 +244,17 @@ fn fill(device : @moonwgpu.Device, backend : @vulkan.Backend) -> Unit raise {
       usage=@types.BufferUsages::copy_dst() | @types.BufferUsages::map_read(),
     ),
   )
+  let fill_wgsl =
+    #|@group(0) @binding(0) var<storage, read_write> data: array<u32>;
+    #|@compute @workgroup_size(64)
+    #|fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    #|  data[id.x] = id.x * 2u + 1u;
+    #|}
   let shader = device.create_shader_module(
-    descriptor=@types.ShaderModuleDescriptor::spirv(words=@shaders.fill_compute),
+    descriptor=@types.ShaderModuleDescriptor::wgsl(
+      source=fill_wgsl,
+      label="fill",
+    ),
   )
   let layout = device.create_bind_group_layout(
     descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
@@ -235,7 +306,7 @@ fn fill(device : @moonwgpu.Device, backend : @vulkan.Backend) -> Unit raise {
     size~,
   )
   device.queue().submit(command_buffers=[encoder.finish()])
-  let bytes = backend.buffer_bytes(result.id())
+  let bytes = backend.read_buffer(result.id(), 0, size)
   let mut correct = 0
   for index in 0..<1024 {
     let at = index * 4
@@ -247,5 +318,5 @@ fn fill(device : @moonwgpu.Device, backend : @vulkan.Backend) -> Unit raise {
       correct = correct + 1
     }
   }
-  println("compute: \{correct} of 1024 words read back as 2n+1")
+  println("\{prefix}compute:  \{correct} of 1024 words read back as 2n+1")
 }

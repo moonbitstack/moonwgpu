@@ -330,16 +330,28 @@ made, it opens the loader at run time, and it links against nothing. Where the
 Vulkan headers are absent the file still compiles, and the backend reports that
 the loader cannot be reached instead of failing to build.
 
+`src/examples/05-device` opens Metal, Vulkan and GLES in turn. Every available
+backend runs the same clear, triangle and compute read-back checks; GLES runs
+clear and compute and marks the triangle step as skipped because it does not
+execute render pipelines.
+
 ```bash
 moon run src/examples/05-device --target native
 ```
 
+On macOS:
+
 ```
-device:  llvmpipe (LLVM 21.1.8, 256 bits)
-clear:   4x4 read back as 51,102,153,255
-triangle: 512 of 4096 pixels in the triangle's colour
-compute: 1024 of 1024 words read back as 2n+1
+metal:  Apple M4
+metal:  clear:    4x4 read back as 51,102,153,255
+metal:  triangle: 512 of 4096 pixels in the triangle's colour
+metal:  compute:  1024 of 1024 words read back as 2n+1
+vulkan: none — vulkan: this build has no Vulkan headers, so the loader cannot be reached
+gles:   none — gles: libEGL.so.1 or libGLESv2.so.2 not found
 ```
+
+On Linux with Mesa, the same example prints Vulkan and GLES blocks when those
+backends are available.
 
 To build it you need the Vulkan development headers and a driver: on Debian and
 Ubuntu, `libvulkan-dev` and `mesa-vulkan-drivers`. The loader is opened with
@@ -357,6 +369,21 @@ to check the package.
 | Read-back | a staging buffer and a copy on the same queue, for `read_texture`, `write_texture` and the examples |
 | Immediates | Vulkan push constants, in one 128-byte range on every pipeline layout |
 | Shaders | SPIR-V (`ShaderModuleDescriptor::spirv`) and WGSL (`ShaderModuleDescriptor::wgsl`) compiled directly to SPIR-V via `moonnaga` |
+
+## Render an image
+
+`src/examples/07-render` picks the first available render-capable backend
+(Metal or Vulkan), draws a triangle into a 256x256 texture with WGSL, reads the
+pixels back and writes a BMP file:
+
+```bash
+moon run src/examples/07-render --target native
+open _build/moonwgpu-render.bmp
+```
+
+The image comes from the real GPU; the terminal prints the backend, pixel count
+and output path. GLES is reported when it is the only backend because it does
+not execute render pipelines.
 
 ## Color interop & `SlotMap` memory tables
 
