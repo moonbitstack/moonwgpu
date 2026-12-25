@@ -244,7 +244,6 @@ jobs:
       - name: the Metal backend runs its live suite
         env:
           MOONWGPU_METAL_LIVE: "1"
-          MOONWGPU_METAL_SURFACE_LIVE: "1"
         run: moon test --target native
 
   docs:

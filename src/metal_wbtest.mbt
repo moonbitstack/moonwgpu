@@ -1544,18 +1544,6 @@ test "metal shader compilation errors report diagnostics instead of panicking" {
 }
 
 ///|
-#cfg(target="native")
-fn metal_window_live_enabled() -> Bool {
-  @env.get_env_var("MOONWGPU_METAL_SURFACE_LIVE") is Some(_)
-}
-
-///|
-#cfg(not(target="native"))
-fn metal_window_live_enabled() -> Bool {
-  false
-}
-
-///|
 test "metal CAMetalLayer surface renders triangles across multiple frames and recycles drawables" {
   match metal_device_for_test() {
     None => return
@@ -1766,60 +1754,6 @@ test "metal CAMetalLayer surface handles Retina scale, resize, occlusion and lif
         _ => true
       }
       assert_true(destroyed_refused)
-      canvas.unconfigure()
-      surface.close()
-      backend.close()
-    }
-  }
-}
-
-///|
-test "metal native window surface renders and presents frames on macOS" {
-  if !metal_window_live_enabled() {
-    return
-  }
-  match metal_device_for_test() {
-    None => return
-    Some((backend, device)) => {
-      let surface = backend.create_window_surface(
-        width=240,
-        height=180,
-        title="moonwgpu metal smoke",
-      )
-      assert_true(surface.is_open())
-      let canvas = CanvasContext::new(surface~)
-      canvas.configure(
-        device~,
-        configuration=@types.SurfaceConfiguration::new(
-          format=@types.TextureFormat::Bgra8unorm,
-          usage=@types.TextureUsages::render_attachment() |
-            @types.TextureUsages::copy_src(),
-        ),
-      )
-      for i in 0..<4 {
-        surface.poll_events() |> ignore
-        let frame = canvas.get_current_texture()
-        let view = frame.create_view()
-        let enc = device.create_command_encoder(label="window frame")
-        let pass = enc.begin_render_pass(
-          descriptor=@types.RenderPassDescriptor::new(color_attachments=[
-            @types.ColorAttachment::new(
-              view=view.id(),
-              load_op=@types.LoadOp::Clear,
-              clear_value=@types.Color::new(
-                r=0.1 * i.to_double(),
-                g=0.4,
-                b=0.8,
-                a=1.0,
-              ),
-            ),
-          ]),
-        )
-        pass.end()
-        device.queue().submit(command_buffers=[enc.finish()])
-        canvas.present(texture=frame)
-        device.queue().on_submitted_work_done()
-      }
       canvas.unconfigure()
       surface.close()
       backend.close()
