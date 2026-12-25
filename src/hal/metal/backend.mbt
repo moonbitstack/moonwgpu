@@ -172,6 +172,11 @@ pub struct Backend {
   query_sets : Map[UInt64, QuerySetRecord]
   external_textures : Map[UInt64, ExternalTextureRecord]
   pending_surface_textures : Map[UInt64, Int64]
+  msl_library_cache : Map[String, Int64]
+  compute_pipeline_cache : Map[String, Int64]
+  render_pipeline_cache : Map[String, Int64]
+  mut library_cache_hits : Int64
+  mut pipeline_cache_hits : Int64
   mut next_id : UInt64
 }
 
@@ -204,6 +209,11 @@ pub fn open() -> Backend {
       query_sets: Map([]),
       external_textures: Map([]),
       pending_surface_textures: Map([]),
+      msl_library_cache: Map([]),
+      compute_pipeline_cache: Map([]),
+      render_pipeline_cache: Map([]),
+      library_cache_hits: 0L,
+      pipeline_cache_hits: 0L,
       next_id: 1UL,
     }
   }
@@ -233,6 +243,11 @@ pub fn open() -> Backend {
       query_sets: Map([]),
       external_textures: Map([]),
       pending_surface_textures: Map([]),
+      msl_library_cache: Map([]),
+      compute_pipeline_cache: Map([]),
+      render_pipeline_cache: Map([]),
+      library_cache_hits: 0L,
+      pipeline_cache_hits: 0L,
       next_id: 1UL,
     }
   }
@@ -255,6 +270,11 @@ pub fn open() -> Backend {
     query_sets: Map([]),
     external_textures: Map([]),
     pending_surface_textures: Map([]),
+    msl_library_cache: Map([]),
+    compute_pipeline_cache: Map([]),
+    render_pipeline_cache: Map([]),
+    library_cache_hits: 0L,
+    pipeline_cache_hits: 0L,
     next_id: 1UL,
   }
 }
@@ -279,6 +299,78 @@ pub fn Backend::reason(self : Backend) -> String {
 /// The name of the physical Metal device, or `""` when none is open.
 pub fn Backend::device_name(self : Backend) -> String {
   device_name_of(self.device)
+}
+
+///|
+fn Backend::queue_stats_raw(self : Backend) -> FixedArray[Int64] {
+  let stats = FixedArray::make(6, 0L)
+  if self.queue != 0L {
+    mtl_queue_stats(self.queue, stats) |> ignore
+  }
+  stats
+}
+
+///|
+/// Total number of command buffers committed to this Metal queue.
+pub fn Backend::submissions(self : Backend) -> Int64 {
+  self.queue_stats_raw()[0]
+}
+
+///|
+/// Highest monotonically increasing submission sequence completed on the GPU.
+pub fn Backend::completed_submissions(self : Backend) -> Int64 {
+  self.queue_stats_raw()[1]
+}
+
+///|
+/// Number of command buffers currently in flight on this Metal queue.
+pub fn Backend::pending_submissions(self : Backend) -> Int64 {
+  self.queue_stats_raw()[2]
+}
+
+///|
+/// Number of buffers suballocated from the queue's shared `MTLHeap` pool.
+pub fn Backend::heap_allocations(self : Backend) -> Int64 {
+  self.queue_stats_raw()[3]
+}
+
+///|
+/// Number of times the reusable blit staging buffer avoided a new allocation.
+pub fn Backend::staging_reuses(self : Backend) -> Int64 {
+  self.queue_stats_raw()[4]
+}
+
+///|
+/// Whether an `MTLResidencySet` is active and bound to this command queue.
+pub fn Backend::residency_set_active(self : Backend) -> Bool {
+  self.queue_stats_raw()[5] != 0L
+}
+
+///|
+/// Number of `MTLLibrary` compilations served from the MSL compilation cache.
+pub fn Backend::library_cache_hits(self : Backend) -> Int64 {
+  self.library_cache_hits
+}
+
+///|
+/// Number of compute/render pipeline creations served from the pipeline cache.
+pub fn Backend::pipeline_cache_hits(self : Backend) -> Int64 {
+  self.pipeline_cache_hits
+}
+
+///|
+/// Probe Metal 4 runtime readiness on the open `MTLDevice`.
+///
+/// Bitmask: bit 0 (`1`) = `MTL4CommandQueue`, bit 1 (`2`) =
+/// `MTL4CommandAllocator`, bit 2 (`4`) = `MTL4CommandBuffer`, bit 3 (`8`) =
+/// `MTL4Compiler`, bit 4 (`16`) = `MTL4ArgumentTable`. Returns `0` when Metal 4
+/// is unavailable.
+pub fn Backend::metal4_capabilities(self : Backend) -> Int32 {
+  if self.device == 0L {
+    0
+  } else {
+    mtl_probe_metal4(self.device)
+  }
 }
 
 ///|
@@ -324,16 +416,22 @@ pub fn Backend::close(self : Backend) -> Unit {
   if self.queue != 0L {
     mtl_queue_wait(self.queue) |> ignore
   }
+  let freed_compute : Map[Int64, Bool] = Map([])
   for _, pipeline in self.compute_pipelines {
-    if pipeline.handle != 0L {
+    if pipeline.handle != 0L && !freed_compute.contains(pipeline.handle) {
       mtl_compute_pipeline_destroy(pipeline.handle)
+      freed_compute[pipeline.handle] = true
     }
   }
+  self.compute_pipeline_cache.clear()
+  let freed_render : Map[Int64, Bool] = Map([])
   for _, pipeline in self.render_pipelines {
-    if pipeline.handle != 0L {
+    if pipeline.handle != 0L && !freed_render.contains(pipeline.handle) {
       mtl_render_pipeline_destroy(pipeline.handle)
+      freed_render[pipeline.handle] = true
     }
   }
+  self.render_pipeline_cache.clear()
   for _, sampler in self.samplers {
     if sampler.handle != 0L {
       mtl_sampler_destroy(sampler.handle)
@@ -347,31 +445,40 @@ pub fn Backend::close(self : Backend) -> Unit {
   }
   for _, ext in self.external_textures {
     if !ext.destroyed && ext.handle != 0L {
-      mtl_texture_destroy(ext.handle)
+      mtl_texture_destroy_deferred(self.queue, ext.handle)
       ext.destroyed = true
     }
   }
+  let freed_libraries : Map[Int64, Bool] = Map([])
   for _, shader in self.shaders {
     for _, library in shader.libraries {
-      if library != 0L {
+      if library != 0L && !freed_libraries.contains(library) {
         mtl_library_destroy(library)
+        freed_libraries[library] = true
       }
     }
   }
+  for _, library in self.msl_library_cache {
+    if library != 0L && !freed_libraries.contains(library) {
+      mtl_library_destroy(library)
+      freed_libraries[library] = true
+    }
+  }
+  self.msl_library_cache.clear()
   for _, buffer in self.buffers {
     if !buffer.destroyed && buffer.handle != 0L {
-      mtl_buffer_destroy(buffer.handle)
+      mtl_buffer_destroy_deferred(self.queue, buffer.handle)
       buffer.destroyed = true
     }
   }
   for _, view in self.views {
     if view.handle != 0L {
-      mtl_texture_destroy(view.handle)
+      mtl_texture_destroy_deferred(self.queue, view.handle)
     }
   }
   for _, texture in self.textures {
     if !texture.destroyed && texture.handle != 0L {
-      mtl_texture_destroy(texture.handle)
+      mtl_texture_destroy_deferred(self.queue, texture.handle)
       texture.destroyed = true
     }
   }
@@ -559,8 +666,8 @@ pub impl @hal.Hal for Backend with fn features(self) {
 pub impl @hal.Hal for Backend with fn create_buffer(self, descriptor) -> @types.BufferId raise @hal.HalError {
   self.require_available()
   let storage = 0UL
-  let handle = mtl_buffer_create(
-    self.device,
+  let handle = mtl_buffer_create_pooled(
+    self.queue,
     descriptor.size.reinterpret_as_uint().to_uint64(),
     storage,
   )
@@ -584,7 +691,7 @@ pub impl @hal.Hal for Backend with fn destroy_buffer(self, id) {
   match self.buffers.get(id.raw()) {
     Some(record) =>
       if !record.destroyed {
-        mtl_buffer_destroy(record.handle)
+        mtl_buffer_destroy_deferred(self.queue, record.handle)
         record.destroyed = true
       }
     None => ()
@@ -687,7 +794,7 @@ pub impl @hal.Hal for Backend with fn destroy_texture(self, id) -> Unit {
   match self.textures.get(id.raw()) {
     Some(record) =>
       if !record.destroyed {
-        mtl_texture_destroy(record.handle)
+        mtl_texture_destroy_deferred(self.queue, record.handle)
         record.destroyed = true
       }
     None => ()
@@ -836,6 +943,38 @@ fn Backend::shader_error(
 }
 
 ///|
+fn Backend::compile_or_cache_library(
+  self : Backend,
+  source : String,
+) -> Result[Int64, String] {
+  match self.msl_library_cache.get(source) {
+    Some(library) if library != 0L => {
+      self.library_cache_hits += 1L
+      return Ok(library)
+    }
+    _ => ()
+  }
+  let source_bytes = @utf8.encode(source)
+  let library = mtl_library_create(
+    self.device,
+    source_bytes,
+    source_bytes.length().reinterpret_as_uint().to_uint64(),
+  )
+  if library == 0L {
+    let detail = last_mtl_error()
+    return Err(
+      if detail.is_empty() {
+        "metal: failed to compile the shader library"
+      } else {
+        detail
+      },
+    )
+  }
+  self.msl_library_cache[source] = library
+  Ok(library)
+}
+
+///|
 fn Backend::library_for_plan(
   self : Backend,
   record : ShaderRecord,
@@ -855,27 +994,18 @@ fn Backend::library_for_plan(
   }
   let key = plan_cache_key(shader, plan, overrides)
   match record.libraries.get(key) {
-    Some(library) if library != 0L => return library
+    Some(library) if library != 0L => {
+      self.library_cache_hits += 1L
+      return library
+    }
     _ => ()
   }
   let output = write_msl_with_plan(shader, info, plan, overrides) catch {
     MslError::Unsupported(message) => raise @hal.HalError::unsupported(message)
   }
-  let source_bytes = @utf8.encode(output.source)
-  let library = mtl_library_create(
-    self.device,
-    source_bytes,
-    source_bytes.length().reinterpret_as_uint().to_uint64(),
-  )
-  if library == 0L {
-    let detail = last_mtl_error()
-    raise @hal.HalError::failed(
-      if detail.is_empty() {
-        "metal: failed to compile the shader library"
-      } else {
-        detail
-      },
-    )
+  let library = match self.compile_or_cache_library(output.source) {
+    Ok(lib) => lib
+    Err(message) => raise @hal.HalError::failed(message)
   }
   record.libraries[key] = library
   library
@@ -924,22 +1054,9 @@ pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> 
                 Ok(output) => output
                 Err(message) => return self.shader_error(id, message)
               }
-              let source_bytes = @utf8.encode(output.source)
-              let library = mtl_library_create(
-                self.device,
-                source_bytes,
-                source_bytes.length().reinterpret_as_uint().to_uint64(),
-              )
-              if library == 0L {
-                let detail = last_mtl_error()
-                return self.shader_error(
-                  id,
-                  if detail.is_empty() {
-                    "metal: failed to compile the shader library"
-                  } else {
-                    detail
-                  },
-                )
+              let library = match self.compile_or_cache_library(output.source) {
+                Ok(lib) => lib
+                Err(message) => return self.shader_error(id, message)
               }
               let libraries : Map[String, Int64] = Map([])
               libraries[plan_cache_key(shader, default_plan, empty_overrides)] = library
@@ -1216,32 +1333,50 @@ pub impl @hal.Hal for Backend with fn create_render_pipeline(self, descriptor) -
     None => 0L
   }
   let stream = render_pipeline_stream(descriptor)
-  let vertex_bytes = @utf8.encode(vertex_entry)
-  let fragment_bytes = @utf8.encode(fragment_entry)
-  let handle = mtl_render_pipeline_create(
-    self.device,
-    vertex_library,
-    vertex_bytes,
-    vertex_bytes.length().reinterpret_as_uint().to_uint64(),
-    fragment_library,
-    fragment_bytes,
-    if fragment_library == 0L {
-      0UL
-    } else {
-      fragment_bytes.length().reinterpret_as_uint().to_uint64()
-    },
-    FixedArray::from_array(stream),
-    stream.length(),
+  let key_buf = StringBuilder()
+  key_buf.write_string(
+    "\{vertex_library}:\{vertex_entry}:\{fragment_library}:\{fragment_entry}:",
   )
-  if handle == 0L {
-    let detail = last_mtl_error()
-    raise @hal.HalError::failed(
-      if detail.is_empty() {
-        "metal: failed to create the render pipeline"
-      } else {
-        detail
-      },
-    )
+  for v in stream {
+    key_buf.write_string("\{v},")
+  }
+  let cache_key = key_buf.to_string()
+  let handle = match self.render_pipeline_cache.get(cache_key) {
+    Some(cached) if cached != 0L => {
+      self.pipeline_cache_hits += 1L
+      cached
+    }
+    _ => {
+      let vertex_bytes = @utf8.encode(vertex_entry)
+      let fragment_bytes = @utf8.encode(fragment_entry)
+      let created = mtl_render_pipeline_create(
+        self.device,
+        vertex_library,
+        vertex_bytes,
+        vertex_bytes.length().reinterpret_as_uint().to_uint64(),
+        fragment_library,
+        fragment_bytes,
+        if fragment_library == 0L {
+          0UL
+        } else {
+          fragment_bytes.length().reinterpret_as_uint().to_uint64()
+        },
+        FixedArray::from_array(stream),
+        stream.length(),
+      )
+      if created == 0L {
+        let detail = last_mtl_error()
+        raise @hal.HalError::failed(
+          if detail.is_empty() {
+            "metal: failed to create the render pipeline"
+          } else {
+            detail
+          },
+        )
+      }
+      self.render_pipeline_cache[cache_key] = created
+      created
+    }
   }
   let id = self.allocate()
   let bias = match descriptor.depth_stencil {
@@ -1299,22 +1434,33 @@ pub impl @hal.Hal for Backend with fn create_compute_pipeline(self, descriptor) 
         "metal compute entry point \{descriptor.entry_point}",
       )
   }
-  let entry_bytes = @utf8.encode(entry_name)
-  let handle = mtl_compute_pipeline_create(
-    self.device,
-    library,
-    entry_bytes,
-    entry_bytes.length().reinterpret_as_uint().to_uint64(),
-  )
-  if handle == 0L {
-    let detail = last_mtl_error()
-    raise @hal.HalError::failed(
-      if detail.is_empty() {
-        "metal: failed to create the compute pipeline"
-      } else {
-        detail
-      },
-    )
+  let cache_key = "\{library}:\{entry_name}"
+  let handle = match self.compute_pipeline_cache.get(cache_key) {
+    Some(cached) if cached != 0L => {
+      self.pipeline_cache_hits += 1L
+      cached
+    }
+    _ => {
+      let entry_bytes = @utf8.encode(entry_name)
+      let created = mtl_compute_pipeline_create(
+        self.device,
+        library,
+        entry_bytes,
+        entry_bytes.length().reinterpret_as_uint().to_uint64(),
+      )
+      if created == 0L {
+        let detail = last_mtl_error()
+        raise @hal.HalError::failed(
+          if detail.is_empty() {
+            "metal: failed to create the compute pipeline"
+          } else {
+            detail
+          },
+        )
+      }
+      self.compute_pipeline_cache[cache_key] = created
+      created
+    }
   }
   let id = self.allocate()
   let workgroup_size = match
@@ -1419,7 +1565,7 @@ pub impl @hal.Hal for Backend with fn destroy_external_texture(self, id) -> Unit
   match self.external_textures.get(id.raw()) {
     Some(record) =>
       if !record.destroyed {
-        mtl_texture_destroy(record.handle)
+        mtl_texture_destroy_deferred(self.queue, record.handle)
         record.destroyed = true
       }
     None => ()

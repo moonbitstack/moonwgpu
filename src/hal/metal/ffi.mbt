@@ -54,34 +54,6 @@ fn mtl_queue_destroy(_queue : Int64) -> Unit {
 
 ///|
 #cfg(target="native")
-extern "C" fn mtl_buffer_create(
-  device : Int64,
-  length : UInt64,
-  options : UInt64,
-) -> Int64 = "mwg_mtl_buffer_create"
-
-///|
-#cfg(not(target="native"))
-fn mtl_buffer_create(
-  _device : Int64,
-  _length : UInt64,
-  _options : UInt64,
-) -> Int64 {
-  0
-}
-
-///|
-#cfg(target="native")
-extern "C" fn mtl_buffer_destroy(buffer : Int64) = "mwg_mtl_buffer_destroy"
-
-///|
-#cfg(not(target="native"))
-fn mtl_buffer_destroy(_buffer : Int64) -> Unit {
-
-}
-
-///|
-#cfg(target="native")
 #borrow(data)
 extern "C" fn mtl_buffer_write(
   buffer : Int64,
@@ -1752,5 +1724,67 @@ fn mtl_texture_view_create_swizzle(
   _swizzle_b : Int32,
   _swizzle_a : Int32,
 ) -> Int64 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_buffer_create_pooled(
+  queue : Int64,
+  length : UInt64,
+  options : UInt64,
+) -> Int64 = "mwg_mtl_buffer_create_pooled"
+
+///|
+#cfg(not(target="native"))
+fn mtl_buffer_create_pooled(
+  _queue : Int64,
+  _length : UInt64,
+  _options : UInt64,
+) -> Int64 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_buffer_destroy_deferred(queue : Int64, buffer : Int64) = "mwg_mtl_buffer_destroy_deferred"
+
+///|
+#cfg(not(target="native"))
+fn mtl_buffer_destroy_deferred(_queue : Int64, _buffer : Int64) -> Unit {
+
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_texture_destroy_deferred(queue : Int64, texture : Int64) = "mwg_mtl_texture_destroy_deferred"
+
+///|
+#cfg(not(target="native"))
+fn mtl_texture_destroy_deferred(_queue : Int64, _texture : Int64) -> Unit {
+
+}
+
+///|
+#cfg(target="native")
+#borrow(out_stats)
+extern "C" fn mtl_queue_stats(
+  queue : Int64,
+  out_stats : FixedArray[Int64],
+) -> Int32 = "mwg_mtl_queue_stats"
+
+///|
+#cfg(not(target="native"))
+fn mtl_queue_stats(_queue : Int64, _out_stats : FixedArray[Int64]) -> Int32 {
+  0
+}
+
+///|
+#cfg(target="native")
+extern "C" fn mtl_probe_metal4(device : Int64) -> Int32 = "mwg_mtl_probe_metal4"
+
+///|
+#cfg(not(target="native"))
+fn mtl_probe_metal4(_device : Int64) -> Int32 {
   0
 }

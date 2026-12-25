@@ -2568,3 +2568,409 @@ test "metal optional features: swizzle, rg11b10ufloat, bgra8 storage, depth-clip
     }
   }
 }
+
+///|
+test "metal live deferred resource release and async sequence tracking" {
+  match metal_device_for_test() {
+    None => ()
+    Some((backend, device)) => {
+      let src_a = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=64,
+          usage=@types.BufferUsages::copy_src() |
+            @types.BufferUsages::copy_dst(),
+        ),
+      )
+      let mid = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=64,
+          usage=@types.BufferUsages::copy_src() |
+            @types.BufferUsages::copy_dst(),
+        ),
+      )
+      let dst = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=64,
+          usage=@types.BufferUsages::copy_dst() |
+            @types.BufferUsages::copy_src(),
+        ),
+      )
+      let payload = FixedArray::makei(64, fn(i) { (i * 3 + 7).to_byte() })
+      device
+      .queue()
+      .write_buffer(buffer=src_a, offset=0, data=Bytes::from_array(payload))
+
+      // Submit copy 1 (src_a -> mid) and immediately destroy src_a while GPU work is in flight.
+      let enc1 = device.create_command_encoder(label="deferred-1")
+      enc1.copy_buffer_to_buffer(
+        source=src_a,
+        source_offset=0,
+        destination=mid,
+        destination_offset=0,
+        size=64,
+      )
+      device.queue().submit(command_buffers=[enc1.finish()])
+      src_a.destroy()
+
+      // Submit copy 2 (mid -> dst) and immediately destroy mid while GPU work is in flight.
+      let enc2 = device.create_command_encoder(label="deferred-2")
+      enc2.copy_buffer_to_buffer(
+        source=mid,
+        source_offset=0,
+        destination=dst,
+        destination_offset=0,
+        size=64,
+      )
+      device.queue().submit(command_buffers=[enc2.finish()])
+      mid.destroy()
+
+      // Also test deferred texture destruction while a clear+copy is in flight.
+      let tmp_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let dst_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Rgba8unorm,
+          usage=@types.TextureUsages::copy_dst() |
+            @types.TextureUsages::copy_src(),
+        ),
+      )
+      let enc3 = device.create_command_encoder(label="deferred-tex")
+      let pass = enc3.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(color_attachments=[
+          @types.ColorAttachment::new(
+            view=tmp_tex.create_view().id(),
+            load_op=@types.LoadOp::Clear,
+            clear_value=@types.Color::new(r=0.25, g=0.5, b=0.75, a=1.0),
+          ),
+        ]),
+      )
+      pass.end()
+      enc3.copy_texture_to_texture(
+        source=@types.TexelCopyTextureInfo::new(texture=tmp_tex.id()),
+        destination=@types.TexelCopyTextureInfo::new(texture=dst_tex.id()),
+        copy_size=@types.Extent3d::new(width=4, height=4),
+      )
+      device.queue().submit(command_buffers=[enc3.finish()])
+      tmp_tex.destroy()
+
+      // Wait explicitly via queue completion event and verify exact outputs & counters.
+      device.queue().on_submitted_work_done()
+      assert_true(backend.submissions() >= 3L)
+      assert_eq(backend.completed_submissions(), backend.submissions())
+      assert_eq(backend.pending_submissions(), 0L)
+
+      let got_buf = backend.buffer_bytes(dst.id())
+      for i in 0..<64 {
+        assert_eq(got_buf[i], payload[i])
+      }
+      let got_tex = backend.texture_bytes(dst_tex.id())
+      let px = texel_at(got_tex, 0)
+      assert_true(px[0].to_int() >= 63 && px[0].to_int() <= 64)
+      assert_true(px[1].to_int() >= 127 && px[1].to_int() <= 128)
+      assert_true(px[2].to_int() >= 191 && px[2].to_int() <= 192)
+      assert_eq(px[3].to_int(), 255)
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal live heap pool, staging reuse, caching, residency set and metal 4 readiness" {
+  match metal_device_for_test() {
+    None => ()
+    Some((backend, device)) => {
+      let caps = backend.capabilities()
+      assert_eq(backend.residency_set_active(), caps.supports_residency_sets)
+      let m4 = backend.metal4_capabilities()
+      if caps.supports_metal4 {
+        // Expect all 5 Metal 4 primitives: queue(1), allocator(2), cmdbuf(4), compiler(8), argtable(16)
+        assert_eq(m4, 31)
+      } else {
+        assert_eq(m4, 0)
+      }
+
+      // 1. Small shared buffers suballocate from the queue's MTLHeap pool; large buffers fall back cleanly.
+      let small_a = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=256,
+          usage=@types.BufferUsages::copy_dst() |
+            @types.BufferUsages::copy_src(),
+        ),
+      )
+      let small_b = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=4096,
+          usage=@types.BufferUsages::copy_dst() |
+            @types.BufferUsages::copy_src(),
+        ),
+      )
+      assert_true(backend.heap_allocations() >= 2L)
+      let large = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=524288,
+          usage=@types.BufferUsages::copy_dst() |
+            @types.BufferUsages::copy_src(),
+        ),
+      )
+      device
+      .queue()
+      .write_buffer(
+        buffer=large,
+        offset=524284,
+        data=Bytes::from_array([b'\xde', b'\xad', b'\xbe', b'\xef']),
+      )
+      let enc_lg = device.create_command_encoder(label="large-to-small")
+      enc_lg.copy_buffer_to_buffer(
+        source=large,
+        source_offset=524284,
+        destination=small_a,
+        destination_offset=0,
+        size=4,
+      )
+      device.queue().submit(command_buffers=[enc_lg.finish()])
+      let small_rb = backend.buffer_bytes(small_a.id())
+      assert_eq(small_rb[0], b'\xde')
+      assert_eq(small_rb[1], b'\xad')
+      assert_eq(small_rb[2], b'\xbe')
+      assert_eq(small_rb[3], b'\xef')
+      small_b.destroy()
+
+      // 2. Reusable staging buffer on private texture readback/upload (Depth32float uses MTLStorageModePrivate).
+      let depth_tex = device.create_texture(
+        descriptor=@types.TextureDescriptor::new(
+          size=@types.Extent3d::new(width=4, height=4),
+          format=@types.TextureFormat::Depth32float,
+          usage=@types.TextureUsages::render_attachment() |
+            @types.TextureUsages::copy_src() |
+            @types.TextureUsages::copy_dst(),
+        ),
+      )
+      let depth_enc = device.create_command_encoder(label="clear-depth")
+      let dpass = depth_enc.begin_render_pass(
+        descriptor=@types.RenderPassDescriptor::new(
+          color_attachments=[],
+          depth_stencil_attachment=@types.DepthStencilAttachment::new(
+            view=depth_tex.create_view().id(),
+            depth_load_op=@types.LoadOp::Clear,
+            depth_store=@types.StoreOp::Store,
+            depth_clear_value=0.5,
+          ),
+        ),
+      )
+      dpass.end()
+      device.queue().submit(command_buffers=[depth_enc.finish()])
+      let _ = backend.texture_bytes(depth_tex.id())
+      let _ = backend.texture_bytes(depth_tex.id())
+      let depth_rb = backend.texture_bytes(depth_tex.id())
+      assert_true(backend.staging_reuses() >= 2L)
+      // 0.5f in IEEE-754 little-endian is 0x3f000000 -> [0x00, 0x00, 0x00, 0x3f]
+      assert_eq(depth_rb[0], b'\x00')
+      assert_eq(depth_rb[1], b'\x00')
+      assert_eq(depth_rb[2], b'\x00')
+      assert_eq(depth_rb[3], b'\x3f')
+
+      // 3. MSL library cache and compute/render pipeline caches hit on duplicate creation.
+      let wgsl =
+        #|@group(0) @binding(0) var<storage, read_write> data: array<u32>;
+        #|@compute @workgroup_size(1)
+        #|fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+        #|  data[id.x] = data[id.x] + 1u;
+        #|}
+      let sm1 = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      let sm2 = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_true(backend.library_cache_hits() >= 1L)
+      let bgl = device.create_bind_group_layout(
+        descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
+          @types.BindGroupLayoutEntry::new(
+            binding=0,
+            visibility=@types.ShaderStages::compute(),
+            kind=@types.BindingLayout::Buffer(
+              @types.BufferBindingLayout::new(
+                kind=@types.BufferBindingType::Storage,
+              ),
+            ),
+          ),
+        ]),
+      )
+      let pl = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[
+          bgl.id(),
+        ]),
+      )
+      let _cp1 = device.create_compute_pipeline(
+        descriptor=@types.ComputePipelineDescriptor::new(
+          shader=sm1.id(),
+          entry_point="main",
+          layout=pl.id(),
+        ),
+      )
+      let _cp2 = device.create_compute_pipeline(
+        descriptor=@types.ComputePipelineDescriptor::new(
+          shader=sm2.id(),
+          entry_point="main",
+          layout=pl.id(),
+        ),
+      )
+      assert_true(backend.pipeline_cache_hits() >= 1L)
+
+      let r_wgsl =
+        #|@vertex
+        #|fn vs_main(@builtin(vertex_index) idx: u32) -> @builtin(position) vec4<f32> {
+        #|  return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        #|}
+        #|@fragment
+        #|fn fs_main() -> @location(0) vec4<f32> {
+        #|  return vec4<f32>(1.0, 0.0, 0.0, 1.0);
+        #|}
+      let rsm = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=r_wgsl),
+      )
+      let rdesc = @types.RenderPipelineDescriptor::new(
+        vertex=@types.VertexState::new(shader=rsm.id(), entry_point="vs_main"),
+        fragment=@types.FragmentState::new(
+          shader=rsm.id(),
+          entry_point="fs_main",
+          targets=[
+            @types.ColorTargetState::new(
+              format=@types.TextureFormat::Rgba8unorm,
+            ),
+          ],
+        ),
+      )
+      let hits_before = backend.pipeline_cache_hits()
+      let _rp1 = device.create_render_pipeline(descriptor=rdesc)
+      let _rp2 = device.create_render_pipeline(descriptor=rdesc)
+      assert_true(backend.pipeline_cache_hits() > hits_before)
+      backend.close()
+    }
+  }
+}
+
+///|
+test "metal live command buffer budget soak test" {
+  match metal_device_for_test() {
+    None => ()
+    Some((backend, device)) => {
+      let wgsl =
+        #|@group(0) @binding(0) var<storage, read_write> acc: array<u32>;
+        #|@group(0) @binding(1) var<uniform> step_val: u32;
+        #|@compute @workgroup_size(1)
+        #|fn main() {
+        #|  acc[0] = acc[0] + step_val;
+        #|}
+      let shader = device.create_shader_module(
+        descriptor=@types.ShaderModuleDescriptor::wgsl(source=wgsl),
+      )
+      assert_false(shader.get_compilation_info().has_errors())
+      let bgl = device.create_bind_group_layout(
+        descriptor=@types.BindGroupLayoutDescriptor::new(entries=[
+          @types.BindGroupLayoutEntry::new(
+            binding=0,
+            visibility=@types.ShaderStages::compute(),
+            kind=@types.BindingLayout::Buffer(
+              @types.BufferBindingLayout::new(
+                kind=@types.BufferBindingType::Storage,
+              ),
+            ),
+          ),
+          @types.BindGroupLayoutEntry::new(
+            binding=1,
+            visibility=@types.ShaderStages::compute(),
+            kind=@types.BindingLayout::Buffer(
+              @types.BufferBindingLayout::new(
+                kind=@types.BufferBindingType::Uniform,
+              ),
+            ),
+          ),
+        ]),
+      )
+      let pl = device.create_pipeline_layout(
+        descriptor=@types.PipelineLayoutDescriptor::new(bind_group_layouts=[
+          bgl.id(),
+        ]),
+      )
+      let pipe = device.create_compute_pipeline(
+        descriptor=@types.ComputePipelineDescriptor::new(
+          shader=shader.id(),
+          entry_point="main",
+          layout=pl.id(),
+        ),
+      )
+      let acc_buf = device.create_buffer(
+        descriptor=@types.BufferDescriptor::new(
+          size=16,
+          usage=@types.BufferUsages::storage() |
+            @types.BufferUsages::copy_dst() |
+            @types.BufferUsages::copy_src(),
+        ),
+      )
+      device
+      .queue()
+      .write_buffer(
+        buffer=acc_buf,
+        offset=0,
+        data=Bytes::from_array([b'\x00', b'\x00', b'\x00', b'\x00']),
+      )
+      // Submit 80 back-to-back command buffers (exceeding the 64-CB budget)
+      // creating and immediately destroying a heap-pooled uniform buffer each iteration.
+      for _ in 0..<80 {
+        let step_buf = device.create_buffer(
+          descriptor=@types.BufferDescriptor::new(
+            size=16,
+            usage=@types.BufferUsages::uniform() |
+              @types.BufferUsages::copy_dst(),
+          ),
+        )
+        device
+        .queue()
+        .write_buffer(
+          buffer=step_buf,
+          offset=0,
+          data=Bytes::from_array([b'\x01', b'\x00', b'\x00', b'\x00']),
+        )
+        let bg = device.create_bind_group(
+          descriptor=@types.BindGroupDescriptor::new(layout=bgl.id(), entries=[
+            @types.BindGroupEntry::new(
+              binding=0,
+              resource=@types.BindingResource::Buffer(
+                @types.BufferBinding::new(buffer=acc_buf.id(), size=16),
+              ),
+            ),
+            @types.BindGroupEntry::new(
+              binding=1,
+              resource=@types.BindingResource::Buffer(
+                @types.BufferBinding::new(buffer=step_buf.id(), size=16),
+              ),
+            ),
+          ]),
+        )
+        let enc = device.create_command_encoder(label="soak")
+        let pass = enc.begin_compute_pass()
+        pass.set_pipeline(pipeline=pipe)
+        pass.set_bind_group(index=0, bind_group=bg)
+        pass.dispatch_workgroups(arguments=@types.DispatchArguments::new(x=1))
+        pass.end()
+        device.queue().submit(command_buffers=[enc.finish()])
+        step_buf.destroy()
+      }
+      device.queue().on_submitted_work_done()
+      assert_eq(backend.submissions(), 80L)
+      assert_eq(backend.completed_submissions(), 80L)
+      assert_eq(backend.pending_submissions(), 0L)
+      let out = backend.buffer_bytes(acc_buf.id())
+      assert_eq(read_u32_le(out, 0), 80)
+      backend.close()
+    }
+  }
+}

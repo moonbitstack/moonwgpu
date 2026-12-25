@@ -118,6 +118,19 @@ typedef void (*MsgSendVoid4U)(
   NSUInteger
 );
 typedef NSUInteger (*MsgSendUU1)(ObjectiveCObject, Selector);
+typedef uint64_t (*MsgSendU64_0)(ObjectiveCObject, Selector);
+typedef void (*MsgSendSignalEvent)(
+  ObjectiveCObject,
+  Selector,
+  ObjectiveCObject,
+  uint64_t
+);
+typedef signed char (*MsgSendWaitEvent)(
+  ObjectiveCObject,
+  Selector,
+  uint64_t,
+  uint64_t
+);
 typedef ObjectiveCObject (*MsgSendSetObject)(
   ObjectiveCObject,
   Selector,
@@ -448,6 +461,8 @@ typedef struct MtlBuffer {
   NSUInteger length;
   struct MtlBuffer *next;
   int live;
+  int from_heap;
+  int in_residency;
 } MtlBuffer;
 
 typedef struct MtlTexture {
@@ -457,6 +472,7 @@ typedef struct MtlTexture {
   NSUInteger depth;
   struct MtlTexture *next;
   int live;
+  int in_residency;
 } MtlTexture;
 
 typedef struct MtlLibrary {
@@ -502,6 +518,13 @@ typedef struct MtlQuerySet {
   int live;
 } MtlQuerySet;
 
+typedef struct MtlDeferred {
+  ObjectiveCObject object;
+  uint64_t retire_seq;
+  int in_residency;
+  struct MtlDeferred *next;
+} MtlDeferred;
+
 typedef struct MtlQueue {
   ObjectiveCObject queue;
   ObjectiveCObject device;
@@ -510,7 +533,24 @@ typedef struct MtlQueue {
   ObjectiveCObject compute;
   ObjectiveCObject render;
   struct MtlRenderPipeline *render_pipeline;
-  struct MtlPending *pending;
+  struct MtlPending *pending_head;
+  struct MtlPending *pending_tail;
+  NSUInteger pending_count;
+  struct MtlDeferred *deferred_head;
+  struct MtlDeferred *deferred_tail;
+  ObjectiveCObject shared_event;
+  ObjectiveCObject heap;
+  ObjectiveCObject residency_set;
+  int residency_dirty;
+  ObjectiveCObject staging_buffer;
+  NSUInteger staging_capacity;
+  int staging_in_residency;
+  uint64_t submit_seq;
+  uint64_t completed_seq;
+  uint64_t heap_allocations;
+  uint64_t staging_reuses;
+  int has_error;
+  char last_error[256];
   struct MtlRetained *retained;
   struct MtlBuffer *temp_buffers;
   void *pool;
@@ -520,6 +560,7 @@ typedef struct MtlQueue {
 
 typedef struct MtlPending {
   ObjectiveCObject command_buffer;
+  uint64_t seq;
   struct MtlPending *next;
 } MtlPending;
 
@@ -838,6 +879,10 @@ int32_t mwg_mtl_device_caps(int64_t device_handle, int64_t *out_caps) {
   return 1;
 }
 
+static void reap_completed(MtlQueue *queue, int wait_for_one);
+static void queue_residency_commit(MtlQueue *queue);
+static void queue_residency_add(MtlQueue *queue, ObjectiveCObject obj);
+
 int64_t mwg_mtl_queue_create(int64_t device_handle) {
   if (!device_handle || !mtl_init()) return 0;
   ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
@@ -848,12 +893,69 @@ int64_t mwg_mtl_queue_create(int64_t device_handle) {
   }
   MtlQueue *record = calloc(1, sizeof(MtlQueue));
   if (!record) {
+    msg_void0(queue, "release");
     mtl_error("metal: out of host memory for the queue record");
     return 0;
   }
   record->queue = queue;
-  record->device = (ObjectiveCObject)(intptr_t)device_handle;
+  record->device = device;
   record->live = 1;
+
+  AutoreleasePoolToken pool = g_pool_push();
+  if (device_responds(device, "newSharedEvent")) {
+    record->shared_event = msg0(device, "newSharedEvent");
+  }
+  ObjectiveCObject heap_desc_cls = g_object_class("MTLHeapDescriptor");
+  if (heap_desc_cls && device_responds(device, "newHeapWithDescriptor:")) {
+    ObjectiveCObject hd = msg0(msg0(heap_desc_cls, "alloc"), "init");
+    if (hd) {
+      ((MsgSendVoidU0)g_msg_send)(hd, sel("setSize:"), 4UL * 1024UL * 1024UL);
+      ((MsgSendVoidU0)g_msg_send)(hd, sel("setStorageMode:"), 0UL); /* Shared */
+      ((MsgSendVoidU0)g_msg_send)(hd, sel("setType:"), 0UL); /* Automatic */
+      ((MsgSendVoidU0)g_msg_send)(hd, sel("setHazardTrackingMode:"), 2UL); /* Tracked */
+      record->heap = ((MsgSendSetObject)g_msg_send)(
+        device,
+        sel("newHeapWithDescriptor:"),
+        hd
+      );
+      msg_void0(hd, "release");
+    }
+  }
+  ObjectiveCObject rs_desc_cls = g_object_class("MTLResidencySetDescriptor");
+  if (
+    rs_desc_cls &&
+    device_responds(device, "newResidencySetWithDescriptor:error:")
+  ) {
+    ObjectiveCObject rsd = msg0(msg0(rs_desc_cls, "alloc"), "init");
+    if (rsd) {
+      ((MsgSendVoidU0)g_msg_send)(rsd, sel("setInitialCapacity:"), 64UL);
+      ObjectiveCObject err = NULL;
+      typedef ObjectiveCObject (*MsgSendCreateWithError)(
+        ObjectiveCObject,
+        Selector,
+        ObjectiveCObject,
+        ObjectiveCObject *
+      );
+      ObjectiveCObject rs = ((MsgSendCreateWithError)g_msg_send)(
+        device,
+        sel("newResidencySetWithDescriptor:error:"),
+        rsd,
+        &err
+      );
+      msg_void0(rsd, "release");
+      if (rs) {
+        if (record->heap) {
+          ((MsgSendVoid1)g_msg_send)(rs, sel("addAllocation:"), record->heap);
+        }
+        msg_void0(rs, "commit");
+        msg_void0(rs, "requestResidency");
+        ((MsgSendVoid1)g_msg_send)(queue, sel("addResidencySet:"), rs);
+        record->residency_set = rs;
+      }
+    }
+  }
+  g_pool_pop(pool);
+
   record->next = g_queues;
   g_queues = record;
   return (int64_t)(intptr_t)record;
@@ -861,8 +963,8 @@ int64_t mwg_mtl_queue_create(int64_t device_handle) {
 
 void mwg_mtl_queue_destroy(int64_t handle) {
   MtlQueue *record = find_queue(handle);
-  if (!record) return;
-  if (record->command_buffer || record->pending) {
+  if (!record || !record->live) return;
+  if (record->command_buffer || record->pending_head || record->deferred_head) {
     mwg_mtl_queue_wait(handle);
   } else {
     if (record->blit) {
@@ -879,8 +981,270 @@ void mwg_mtl_queue_destroy(int64_t handle) {
       record->render_pipeline = NULL;
     }
   }
-  if (record->queue) msg_void0(record->queue, "release");
+  if (record->residency_set) {
+    if (record->queue) {
+      ((MsgSendVoid1)g_msg_send)(
+        record->queue,
+        sel("removeResidencySet:"),
+        record->residency_set
+      );
+    }
+    msg_void0(record->residency_set, "removeAllAllocations");
+    msg_void0(record->residency_set, "commit");
+    msg_void0(record->residency_set, "endResidency");
+    msg_void0(record->residency_set, "release");
+    record->residency_set = NULL;
+  }
+  if (record->staging_buffer) {
+    msg_void0(record->staging_buffer, "release");
+    record->staging_buffer = NULL;
+    record->staging_capacity = 0;
+    record->staging_in_residency = 0;
+  }
+  if (record->heap) {
+    msg_void0(record->heap, "release");
+    record->heap = NULL;
+  }
+  if (record->shared_event) {
+    msg_void0(record->shared_event, "release");
+    record->shared_event = NULL;
+  }
+  if (record->queue) {
+    msg_void0(record->queue, "release");
+    record->queue = NULL;
+  }
   record->live = 0;
+}
+
+int64_t mwg_mtl_buffer_create_pooled(
+  int64_t queue_handle,
+  NSUInteger length,
+  NSUInteger options
+) {
+  MtlQueue *queue = find_queue(queue_handle);
+  if (!queue || !queue->live || !queue->device) {
+    mtl_error("metal: invalid queue for buffer creation");
+    return 0;
+  }
+  reap_completed(queue, 0);
+  NSUInteger alloc_len = (length == 0) ? 4UL : length;
+  ObjectiveCObject object = NULL;
+  int from_heap = 0;
+  NSUInteger storage_mode = (options >> 4) & 0xfUL;
+  if (
+    queue->heap &&
+    storage_mode == 0UL &&
+    alloc_len <= 262144UL
+  ) {
+    NSUInteger heap_opts = (options & ~(0x3UL << 8)) | (2UL << 8);
+    object = ((MsgSendObject2U)g_msg_send)(
+      queue->heap,
+      sel("newBufferWithLength:options:"),
+      alloc_len,
+      heap_opts
+    );
+    if (object) {
+      from_heap = 1;
+      queue->heap_allocations += 1;
+    }
+  }
+  if (!object) {
+    object = ((MsgSendObject2U)g_msg_send)(
+      queue->device,
+      sel("newBufferWithLength:options:"),
+      alloc_len,
+      options
+    );
+  }
+  if (!object) {
+    mtl_error("metal: failed to create a buffer");
+    return 0;
+  }
+  MtlBuffer *record = calloc(1, sizeof(MtlBuffer));
+  if (!record) {
+    msg_void0(object, "release");
+    mtl_error("metal: out of host memory for the buffer record");
+    return 0;
+  }
+  record->object = object;
+  record->length = length;
+  record->live = 1;
+  record->from_heap = from_heap;
+  if (!from_heap && queue->residency_set) {
+    queue_residency_add(queue, object);
+    record->in_residency = 1;
+  }
+  record->next = g_buffers;
+  g_buffers = record;
+  return (int64_t)(intptr_t)record;
+}
+
+static void queue_defer_object(
+  MtlQueue *queue,
+  ObjectiveCObject object,
+  int in_residency
+) {
+  if (!object) return;
+  if (!queue || !queue->live) {
+    msg_void0(object, "release");
+    return;
+  }
+  reap_completed(queue, 0);
+  uint64_t retire_seq = queue->command_buffer
+    ? (queue->submit_seq + 1ULL)
+    : queue->submit_seq;
+  if (retire_seq <= queue->completed_seq) {
+    if (in_residency && queue->residency_set) {
+      ((MsgSendVoid1)g_msg_send)(
+        queue->residency_set,
+        sel("removeAllocation:"),
+        object
+      );
+      msg_void0(queue->residency_set, "commit");
+      queue->residency_dirty = 0;
+    }
+    msg_void0(object, "release");
+    return;
+  }
+  MtlDeferred *node = calloc(1, sizeof(MtlDeferred));
+  if (!node) {
+    /* Fallback: drain queue so immediate release is safe. */
+    mwg_mtl_queue_wait((int64_t)(intptr_t)queue);
+    if (in_residency && queue->residency_set) {
+      ((MsgSendVoid1)g_msg_send)(
+        queue->residency_set,
+        sel("removeAllocation:"),
+        object
+      );
+      msg_void0(queue->residency_set, "commit");
+      queue->residency_dirty = 0;
+    }
+    msg_void0(object, "release");
+    return;
+  }
+  node->object = object;
+  node->retire_seq = retire_seq;
+  node->in_residency = in_residency;
+  if (queue->deferred_tail) {
+    queue->deferred_tail->next = node;
+    queue->deferred_tail = node;
+  } else {
+    queue->deferred_head = node;
+    queue->deferred_tail = node;
+  }
+}
+
+void mwg_mtl_buffer_destroy_deferred(int64_t queue_handle, int64_t handle) {
+  MtlBuffer *record = find_buffer(handle);
+  if (!record || !record->live) return;
+  record->live = 0;
+  ObjectiveCObject obj = record->object;
+  int in_res = record->in_residency;
+  record->object = NULL;
+  record->in_residency = 0;
+  queue_defer_object(find_queue(queue_handle), obj, in_res);
+}
+
+void mwg_mtl_texture_destroy_deferred(int64_t queue_handle, int64_t handle) {
+  MtlTexture *record = find_texture(handle);
+  if (!record || !record->live) return;
+  record->live = 0;
+  ObjectiveCObject obj = record->object;
+  int in_res = record->in_residency;
+  record->object = NULL;
+  record->in_residency = 0;
+  queue_defer_object(find_queue(queue_handle), obj, in_res);
+}
+
+int32_t mwg_mtl_queue_stats(int64_t queue_handle, int64_t *out_stats) {
+  MtlQueue *queue = find_queue(queue_handle);
+  if (!queue || !queue->live || !out_stats) return 0;
+  reap_completed(queue, 0);
+  out_stats[0] = (int64_t)queue->submit_seq;
+  out_stats[1] = (int64_t)queue->completed_seq;
+  out_stats[2] = (int64_t)queue->pending_count;
+  out_stats[3] = (int64_t)queue->heap_allocations;
+  out_stats[4] = (int64_t)queue->staging_reuses;
+  out_stats[5] = queue->residency_set ? 1 : 0;
+  return 1;
+}
+
+int32_t mwg_mtl_probe_metal4(int64_t device_handle) {
+  if (!device_handle || !mtl_init()) return 0;
+  ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
+  if (!device_responds(device, "newMTL4CommandQueue")) return 0;
+  int32_t mask = 0;
+  AutoreleasePoolToken pool = g_pool_push();
+  ObjectiveCObject m4q = msg0(device, "newMTL4CommandQueue");
+  if (m4q) {
+    mask |= 1;
+    msg_void0(m4q, "release");
+  }
+  if (device_responds(device, "newCommandAllocator")) {
+    ObjectiveCObject alloc = msg0(device, "newCommandAllocator");
+    if (alloc) {
+      mask |= 2;
+      msg_void0(alloc, "release");
+    }
+  }
+  if (device_responds(device, "newCommandBuffer")) {
+    ObjectiveCObject cb = msg0(device, "newCommandBuffer");
+    if (cb) {
+      mask |= 4;
+      msg_void0(cb, "release");
+    }
+  }
+  typedef ObjectiveCObject (*MsgSendCreateWithError)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    ObjectiveCObject *
+  );
+  ObjectiveCObject comp_desc_cls = g_object_class("MTL4CompilerDescriptor");
+  if (
+    comp_desc_cls &&
+    device_responds(device, "newCompilerWithDescriptor:error:")
+  ) {
+    ObjectiveCObject desc = msg0(msg0(comp_desc_cls, "alloc"), "init");
+    if (desc) {
+      ObjectiveCObject err = NULL;
+      ObjectiveCObject comp = ((MsgSendCreateWithError)g_msg_send)(
+        device,
+        sel("newCompilerWithDescriptor:error:"),
+        desc,
+        &err
+      );
+      msg_void0(desc, "release");
+      if (comp) {
+        mask |= 8;
+        msg_void0(comp, "release");
+      }
+    }
+  }
+  ObjectiveCObject arg_desc_cls = g_object_class("MTL4ArgumentTableDescriptor");
+  if (
+    arg_desc_cls &&
+    device_responds(device, "newArgumentTableWithDescriptor:error:")
+  ) {
+    ObjectiveCObject desc = msg0(msg0(arg_desc_cls, "alloc"), "init");
+    if (desc) {
+      ((MsgSendVoidU0)g_msg_send)(desc, sel("setMaxBufferBindCount:"), 8UL);
+      ObjectiveCObject err = NULL;
+      ObjectiveCObject tbl = ((MsgSendCreateWithError)g_msg_send)(
+        device,
+        sel("newArgumentTableWithDescriptor:error:"),
+        desc,
+        &err
+      );
+      msg_void0(desc, "release");
+      if (tbl) {
+        mask |= 16;
+        msg_void0(tbl, "release");
+      }
+    }
+  }
+  g_pool_pop(pool);
+  return mask;
 }
 
 int64_t mwg_mtl_buffer_create(
@@ -3263,6 +3627,158 @@ int32_t mwg_mtl_clear_texture_render(
   msg_void0(encoder, "endEncoding");
   return 1;
 }
+static void queue_residency_add(MtlQueue *queue, ObjectiveCObject obj) {
+  if (!queue || !queue->residency_set || !obj) return;
+  ((MsgSendVoid1)g_msg_send)(queue->residency_set, sel("addAllocation:"), obj);
+  queue->residency_dirty = 1;
+}
+
+static void queue_residency_commit(MtlQueue *queue) {
+  if (!queue || !queue->residency_set || !queue->residency_dirty) return;
+  msg_void0(queue->residency_set, "commit");
+  queue->residency_dirty = 0;
+}
+
+static void reap_deferred(MtlQueue *queue) {
+  MtlDeferred *retired_head = NULL;
+  MtlDeferred *retired_tail = NULL;
+  while (
+    queue->deferred_head &&
+    queue->deferred_head->retire_seq <= queue->completed_seq
+  ) {
+    MtlDeferred *node = queue->deferred_head;
+    queue->deferred_head = node->next;
+    if (!queue->deferred_head) queue->deferred_tail = NULL;
+    node->next = NULL;
+    if (retired_tail) {
+      retired_tail->next = node;
+      retired_tail = node;
+    } else {
+      retired_head = node;
+      retired_tail = node;
+    }
+  }
+  if (!retired_head) return;
+  int removed = 0;
+  if (queue->residency_set) {
+    for (MtlDeferred *n = retired_head; n; n = n->next) {
+      if (n->in_residency && n->object) {
+        ((MsgSendVoid1)g_msg_send)(
+          queue->residency_set,
+          sel("removeAllocation:"),
+          n->object
+        );
+        removed = 1;
+      }
+    }
+    if (removed) {
+      msg_void0(queue->residency_set, "commit");
+      queue->residency_dirty = 0;
+    }
+  }
+  while (retired_head) {
+    MtlDeferred *n = retired_head;
+    retired_head = n->next;
+    if (n->object) msg_void0(n->object, "release");
+    free(n);
+  }
+}
+
+static void reap_completed(MtlQueue *queue, int wait_for_one) {
+  if (!queue) return;
+  uint64_t signaled = 0;
+  if (queue->shared_event) {
+    signaled = ((MsgSendU64_0)g_msg_send)(
+      queue->shared_event,
+      sel("signaledValue")
+    );
+  }
+  while (queue->pending_head) {
+    MtlPending *pending = queue->pending_head;
+    ObjectiveCObject buffer = pending->command_buffer;
+    NSUInteger status = ((MsgSendUU1)g_msg_send)(buffer, sel("status"));
+    if (status < 4) {
+      if (wait_for_one || (queue->shared_event && signaled >= pending->seq)) {
+        msg_void0(buffer, "waitUntilCompleted");
+        status = ((MsgSendUU1)g_msg_send)(buffer, sel("status"));
+        wait_for_one = 0;
+      } else {
+        break;
+      }
+    }
+    queue->pending_head = pending->next;
+    if (!queue->pending_head) queue->pending_tail = NULL;
+    if (queue->pending_count > 0) queue->pending_count -= 1;
+    if (status == 5 && !queue->has_error) {
+      queue->has_error = 1;
+      ObjectiveCObject err = msg0(buffer, "error");
+      char *desc = copy_error_description(err);
+      if (desc) {
+        snprintf(
+          queue->last_error,
+          sizeof(queue->last_error),
+          "metal: command buffer failed: %s",
+          desc
+        );
+        free(desc);
+      } else {
+        snprintf(
+          queue->last_error,
+          sizeof(queue->last_error),
+          "metal: command buffer execution failed"
+        );
+      }
+    }
+    if (pending->seq > queue->completed_seq) {
+      queue->completed_seq = pending->seq;
+    }
+    msg_void0(buffer, "release");
+    free(pending);
+  }
+  reap_deferred(queue);
+  if (!queue->pending_head) {
+    release_retained(queue);
+    release_temp_buffers(queue);
+  }
+}
+
+static void queue_track_pending(MtlQueue *queue, ObjectiveCObject buffer) {
+  queue_residency_commit(queue);
+  queue->submit_seq += 1;
+  uint64_t seq = queue->submit_seq;
+  if (queue->shared_event) {
+    ((MsgSendSignalEvent)g_msg_send)(
+      buffer,
+      sel("encodeSignalEvent:value:"),
+      queue->shared_event,
+      seq
+    );
+  }
+  msg_void0(buffer, "commit");
+  MtlPending *pending = calloc(1, sizeof(MtlPending));
+  if (!pending) {
+    msg_void0(buffer, "waitUntilCompleted");
+    if (seq > queue->completed_seq) queue->completed_seq = seq;
+    msg_void0(buffer, "release");
+    reap_deferred(queue);
+    return;
+  }
+  pending->command_buffer = buffer;
+  pending->seq = seq;
+  if (queue->pending_tail) {
+    queue->pending_tail->next = pending;
+    queue->pending_tail = pending;
+  } else {
+    queue->pending_head = pending;
+    queue->pending_tail = pending;
+  }
+  queue->pending_count += 1;
+  reap_completed(queue, 0);
+  if (queue->pending_count >= 64) {
+    reap_completed(queue, 1);
+  }
+}
+
 int32_t mwg_mtl_command_end(int64_t queue_handle) {
   MtlQueue *queue = find_queue(queue_handle);
   if (!queue || !queue->command_buffer) {
@@ -3272,21 +3788,11 @@ int32_t mwg_mtl_command_end(int64_t queue_handle) {
   end_encoders(queue);
   ObjectiveCObject buffer = queue->command_buffer;
   queue->command_buffer = NULL;
-  msg_void0(buffer, "commit");
+  queue_track_pending(queue, buffer);
   if (queue->pool) {
     g_pool_pop(queue->pool);
     queue->pool = NULL;
   }
-  MtlPending *pending = calloc(1, sizeof(MtlPending));
-  if (!pending) {
-    mtl_error("metal: out of host memory for the completion record");
-    msg_void0(buffer, "waitUntilCompleted");
-    msg_void0(buffer, "release");
-    return 0;
-  }
-  pending->command_buffer = buffer;
-  pending->next = queue->pending;
-  queue->pending = pending;
   return 1;
 }
 
@@ -3314,25 +3820,33 @@ int32_t mwg_mtl_queue_wait(int64_t queue_handle) {
   if (queue->command_buffer) {
     if (!mwg_mtl_command_end(queue_handle)) return 0;
   }
-  int ok = 1;
-  while (queue->pending) {
-    MtlPending *pending = queue->pending;
-    queue->pending = pending->next;
-    ObjectiveCObject buffer = pending->command_buffer;
-    msg_void0(buffer, "waitUntilCompleted");
-    if (ok) {
-      NSUInteger status = ((MsgSendUU1)g_msg_send)(buffer, sel("status"));
-      if (status == 5) {
-        mtl_error("metal: command buffer execution failed");
-        ok = 0;
-      }
+  if (queue->shared_event && queue->pending_head) {
+    uint64_t target = queue->pending_tail->seq;
+    ((MsgSendWaitEvent)g_msg_send)(
+      queue->shared_event,
+      sel("waitUntilSignaledValue:timeoutMS:"),
+      target,
+      UINT64_MAX
+    );
+    reap_completed(queue, 0);
+  } else {
+    while (queue->pending_head) {
+      reap_completed(queue, 1);
     }
-    msg_void0(buffer, "release");
-    free(pending);
   }
+  if (queue->submit_seq > queue->completed_seq) {
+    queue->completed_seq = queue->submit_seq;
+  }
+  reap_deferred(queue);
   release_retained(queue);
   release_temp_buffers(queue);
-  return ok;
+  if (queue->has_error) {
+    mtl_error(queue->last_error);
+    queue->has_error = 0;
+    queue->last_error[0] = '\0';
+    return 0;
+  }
+  return 1;
 }
 
 int64_t mwg_mtl_texture_create(
@@ -3645,6 +4159,63 @@ int32_t mwg_mtl_texture_read(
   return 1;
 }
 
+static ObjectiveCObject queue_acquire_staging(
+  MtlQueue *queue,
+  NSUInteger total,
+  int *out_temporary
+) {
+  *out_temporary = 0;
+  if (queue->staging_buffer && queue->staging_capacity >= total) {
+    queue->staging_reuses += 1;
+    return queue->staging_buffer;
+  }
+  if (total <= 16UL * 1024UL * 1024UL) {
+    NSUInteger cap = 65536UL;
+    while (cap < total && cap < 16UL * 1024UL * 1024UL) {
+      cap <<= 1;
+    }
+    if (cap < total) cap = total;
+    ObjectiveCObject buf = ((MsgSendObject2U)g_msg_send)(
+      queue->device,
+      sel("newBufferWithLength:options:"),
+      cap,
+      0UL
+    );
+    if (buf) {
+      if (queue->staging_buffer) {
+        if (queue->staging_in_residency && queue->residency_set) {
+          ((MsgSendVoid1)g_msg_send)(
+            queue->residency_set,
+            sel("removeAllocation:"),
+            queue->staging_buffer
+          );
+          msg_void0(queue->residency_set, "commit");
+          queue->residency_dirty = 0;
+        }
+        msg_void0(queue->staging_buffer, "release");
+        queue->staging_buffer = NULL;
+        queue->staging_capacity = 0;
+        queue->staging_in_residency = 0;
+      }
+      queue->staging_buffer = buf;
+      queue->staging_capacity = cap;
+      if (queue->residency_set) {
+        queue_residency_add(queue, buf);
+        queue_residency_commit(queue);
+        queue->staging_in_residency = 1;
+      }
+      return buf;
+    }
+  }
+  *out_temporary = 1;
+  return ((MsgSendObject2U)g_msg_send)(
+    queue->device,
+    sel("newBufferWithLength:options:"),
+    total,
+    0UL
+  );
+}
+
 int32_t mwg_mtl_texture_read_blit(
   int64_t queue_handle,
   int64_t texture_handle,
@@ -3670,12 +4241,8 @@ int32_t mwg_mtl_texture_read_blit(
   if (aligned_row == 0) aligned_row = 256UL;
   NSUInteger aligned_image = aligned_row * height;
   NSUInteger total = aligned_image * depth;
-  ObjectiveCObject staging = ((MsgSendObject2U)g_msg_send)(
-    queue->device,
-    sel("newBufferWithLength:options:"),
-    total,
-    0UL
-  );
+  int temporary = 0;
+  ObjectiveCObject staging = queue_acquire_staging(queue, total, &temporary);
   if (!staging) {
     mtl_error("metal: failed to allocate a readback staging buffer");
     return 0;
@@ -3684,14 +4251,14 @@ int32_t mwg_mtl_texture_read_blit(
   ObjectiveCObject cmd = msg0(queue->queue, "commandBuffer");
   if (!cmd) {
     g_pool_pop(pool);
-    msg_void0(staging, "release");
+    if (temporary) msg_void0(staging, "release");
     mtl_error("metal: failed to create a readback command buffer");
     return 0;
   }
   ObjectiveCObject blit = msg0(cmd, "blitCommandEncoder");
   if (!blit) {
     g_pool_pop(pool);
-    msg_void0(staging, "release");
+    if (temporary) msg_void0(staging, "release");
     mtl_error("metal: failed to create a readback blit encoder");
     return 0;
   }
@@ -3729,7 +4296,7 @@ int32_t mwg_mtl_texture_read_blit(
   NSUInteger status = ((MsgSendUU1)g_msg_send)(cmd, sel("status"));
   g_pool_pop(pool);
   if (status == 5) {
-    msg_void0(staging, "release");
+    if (temporary) msg_void0(staging, "release");
     mtl_error("metal: readback blit execution failed");
     return 0;
   }
@@ -3738,7 +4305,7 @@ int32_t mwg_mtl_texture_read_blit(
     sel("contents")
   );
   if (!src) {
-    msg_void0(staging, "release");
+    if (temporary) msg_void0(staging, "release");
     mtl_error("metal: readback staging buffer has no contents");
     return 0;
   }
@@ -3751,7 +4318,8 @@ int32_t mwg_mtl_texture_read_blit(
       );
     }
   }
-  msg_void0(staging, "release");
+  if (temporary) msg_void0(staging, "release");
+  reap_completed(queue, 0);
   return 1;
 }
 
@@ -3780,12 +4348,8 @@ int32_t mwg_mtl_texture_write_blit(
   if (aligned_row == 0) aligned_row = 256UL;
   NSUInteger aligned_image = aligned_row * height;
   NSUInteger total = aligned_image * depth;
-  ObjectiveCObject staging = ((MsgSendObject2U)g_msg_send)(
-    queue->device,
-    sel("newBufferWithLength:options:"),
-    total,
-    0UL
-  );
+  int temporary = 0;
+  ObjectiveCObject staging = queue_acquire_staging(queue, total, &temporary);
   if (!staging) {
     mtl_error("metal: failed to allocate an upload staging buffer");
     return 0;
@@ -3795,7 +4359,7 @@ int32_t mwg_mtl_texture_write_blit(
     sel("contents")
   );
   if (!dst) {
-    msg_void0(staging, "release");
+    if (temporary) msg_void0(staging, "release");
     mtl_error("metal: upload staging buffer has no contents");
     return 0;
   }
@@ -3813,14 +4377,14 @@ int32_t mwg_mtl_texture_write_blit(
   ObjectiveCObject cmd = msg0(queue->queue, "commandBuffer");
   if (!cmd) {
     g_pool_pop(pool);
-    msg_void0(staging, "release");
+    if (temporary) msg_void0(staging, "release");
     mtl_error("metal: failed to create an upload command buffer");
     return 0;
   }
   ObjectiveCObject blit = msg0(cmd, "blitCommandEncoder");
   if (!blit) {
     g_pool_pop(pool);
-    msg_void0(staging, "release");
+    if (temporary) msg_void0(staging, "release");
     mtl_error("metal: failed to create an upload blit encoder");
     return 0;
   }
@@ -3857,11 +4421,12 @@ int32_t mwg_mtl_texture_write_blit(
   msg_void0(cmd, "waitUntilCompleted");
   NSUInteger status = ((MsgSendUU1)g_msg_send)(cmd, sel("status"));
   g_pool_pop(pool);
-  msg_void0(staging, "release");
+  if (temporary) msg_void0(staging, "release");
   if (status == 5) {
     mtl_error("metal: upload blit execution failed");
     return 0;
   }
+  reap_completed(queue, 0);
   return 1;
 }
 
@@ -4442,18 +5007,9 @@ int32_t mwg_mtl_surface_present(
   }
   msg0(cmd, "retain");
   ((MsgSendVoid1)g_msg_send)(cmd, sel("presentDrawable:"), drawable->object);
-  msg_void0(cmd, "commit");
+  queue_track_pending(queue, cmd);
   g_pool_pop(pool);
 
-  MtlPending *pending = calloc(1, sizeof(MtlPending));
-  if (pending) {
-    pending->command_buffer = cmd;
-    pending->next = queue->pending;
-    queue->pending = pending;
-  } else {
-    msg_void0(cmd, "waitUntilCompleted");
-    msg_void0(cmd, "release");
-  }
   msg_void0(drawable->object, "release");
   drawable->live = 0;
   return 1;
@@ -4762,6 +5318,21 @@ int32_t mwg_mtl_blit_resolve_query_set(int64_t q, int64_t qs, unsigned long f, u
 }
 int64_t mwg_mtl_texture_view_create_swizzle(int64_t t, unsigned long p, unsigned long ty, unsigned long bm, unsigned long mc, unsigned long bs, unsigned long sc, int32_t sr, int32_t sg, int32_t sb, int32_t sa) {
   (void)t; (void)p; (void)ty; (void)bm; (void)mc; (void)bs; (void)sc; (void)sr; (void)sg; (void)sb; (void)sa; return 0;
+}
+int64_t mwg_mtl_buffer_create_pooled(int64_t q, unsigned long l, unsigned long o) {
+  (void)q; (void)l; (void)o; return 0;
+}
+void mwg_mtl_buffer_destroy_deferred(int64_t q, int64_t h) {
+  (void)q; (void)h;
+}
+void mwg_mtl_texture_destroy_deferred(int64_t q, int64_t h) {
+  (void)q; (void)h;
+}
+int32_t mwg_mtl_queue_stats(int64_t q, int64_t *o) {
+  (void)q; (void)o; return 0;
+}
+int32_t mwg_mtl_probe_metal4(int64_t d) {
+  (void)d; return 0;
 }
 
 #endif
