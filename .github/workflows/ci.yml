@@ -222,6 +222,30 @@ jobs:
           MOONWGPU_GLES_LIVE: "1"
         run: moon test --target native
 
+  metal:
+    permissions:
+      contents: read
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: install moonbit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: post install
+        run: |
+          moon version --all
+          moon update
+
+      - name: the Metal backend runs its live suite
+        env:
+          MOONWGPU_METAL_LIVE: "1"
+        run: moon test --target native
+
   docs:
     permissions:
       contents: read

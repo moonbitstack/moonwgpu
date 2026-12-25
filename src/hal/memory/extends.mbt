@@ -14,6 +14,7 @@ pub extend Backend with @hal.Hal::{
   write_buffer,
   read_buffer,
   create_texture,
+  adopt_texture,
   destroy_texture,
   create_texture_view,
   create_sampler,
@@ -28,6 +29,7 @@ pub extend Backend with @hal.Hal::{
   destroy_external_texture,
   compilation_info,
   submit,
+  wait,
   read_texture,
   write_texture,
 }

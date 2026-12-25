@@ -327,6 +327,16 @@ fn gl_compute_dispatch(
 }
 
 ///|
+#cfg(target="native")
+extern "C" fn gl_finish(ctx : Int64) -> Int32 = "mwg_gl_finish"
+
+///|
+#cfg(not(target="native"))
+fn gl_finish(_ctx : Int64) -> Int32 {
+  0
+}
+
+///|
 fn last_gl_error() -> String {
   let buf = FixedArray::make(512, b'\x00')
   let len = gl_error_copy(buf, 512).to_int()

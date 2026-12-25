@@ -259,6 +259,17 @@ pub impl @hal.Hal for Backend with fn create_texture(self, descriptor) -> @types
 }
 
 ///|
+pub impl @hal.Hal for Backend with fn adopt_texture(
+  _self,
+  _texture,
+  _descriptor,
+) -> Unit raise @hal.HalError {
+  raise @hal.HalError::unsupported(
+    "gles: surface-backed textures are not implemented",
+  )
+}
+
+///|
 pub impl @hal.Hal for Backend with fn destroy_texture(self, id) {
   match self.textures.get(id.raw()) {
     Some(rec) =>
@@ -290,7 +301,12 @@ pub impl @hal.Hal for Backend with fn create_sampler(self, _descriptor) -> @type
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> @types.ShaderModuleId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_shader_module(
+  self,
+  descriptor,
+  features? : @types.Features,
+) -> @types.ShaderModuleId raise @hal.HalError {
+  ignore(features)
   if !self.available() {
     raise @hal.HalError::unsupported(self.reason_str)
   }
@@ -586,6 +602,16 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
 }
 
 ///|
+pub impl @hal.Hal for Backend with fn wait(self) -> Unit raise @hal.HalError {
+  if !self.available() {
+    raise @hal.HalError::unsupported(self.reason_str)
+  }
+  if gl_finish(self.context) == 0 {
+    raise @hal.HalError::failed("gles: glFinish failed")
+  }
+}
+
+///|
 /// Every texel of one mip level, packed row by row.
 pub fn Backend::texture_bytes(
   self : Backend,
@@ -638,6 +664,7 @@ pub extend Backend with @hal.Hal::{
   write_buffer,
   read_buffer,
   create_texture,
+  adopt_texture,
   destroy_texture,
   create_texture_view,
   create_sampler,
@@ -652,6 +679,7 @@ pub extend Backend with @hal.Hal::{
   create_external_texture,
   destroy_external_texture,
   submit,
+  wait,
   read_texture,
   write_texture,
 }

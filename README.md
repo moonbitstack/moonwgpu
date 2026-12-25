@@ -52,7 +52,8 @@ The library is layered so that each question has one home:
 | `moonbitstack/moonwgpu/hal/memory` | A host that keeps everything in memory (backed by generational `SlotMap` resource tables), validates WGSL via `moonnaga`, and executes every copy and clear for real |
 | `moonbitstack/moonwgpu/hal/vulkan` | Dynamic Vulkan loader (`lavapipe` & hardware GPUs) compiling WGSL directly to SPIR-V via `moonnaga` |
 | `moonbitstack/moonwgpu/hal/gles` | Dynamic headless EGL / OpenGL ES 3.1 backend compiling WGSL to GLSL ES 3.10 via `moonnaga` |
-| `moonbitstack/moonwgpu/hal/metal`, `hal/dx12`, `web` | One package per graphics API: the name of the backend, the seam it will sit on, and a refusal until its C stub or host bridge exists |
+| `moonbitstack/moonwgpu/hal/metal` | Apple Metal backend: device, queue, buffers, textures, MSL translation, render/compute pipelines, read-back, `CAMetalLayer` surfaces and macOS/iOS presentation |
+| `moonbitstack/moonwgpu/hal/dx12`, `web` | Named backends with their reasons until their C stub or host bridge exists |
 | `moonbitstack/moonwgpu/laws` | Formal proof-checked alignment and bounds invariants (`moon prove`) |
 
 ## Install
@@ -314,11 +315,12 @@ keeps the seam (`hal`'s contract) rather than pretending.
 | Limits, features and their dependencies | the specification's full tables |
 | Texture and vertex format tables | every format the specification defines |
 | Canvases (`CanvasContext`, `configure`, `getCurrentTexture`) | a frame is an ordinary texture over the host's `Surface` |
-| The same suite on `wasm`, `wasm-gc`, `js` and `native` | 187 tests on each, recorded in `conformance/targets.json` |
+| The same suite on `wasm`, `wasm-gc`, `js` and `native` | 234 tests on each, recorded in `conformance/targets.json` |
 | Driving the `js` backend from JavaScript | `src/bindings/js` plus a WebGPU-shaped facade in `conformance/js` |
 | Executing a shader | needs a WGSL front end, which is its own library (`moonnaga`); a module that arrives as SPIR-V runs today |
 | Vulkan | real: instance, device, buffers, textures, pipelines, descriptor sets, dynamic render passes, compute, read-back |
-| Metal, D3D12 and GLES | packaged and named; each refuses with its reason until its stub exists |
+| Metal | real on macOS: device, queue, buffers/textures, copies/clears, MSL compute and render pipelines, queries, external frames, read-back and `CAMetalLayer` presentation |
+| D3D12 and GLES | packaged and named; each refuses with its reason until its stub exists |
 ## Vulkan
 
 `hal/vulkan` is the first backend that runs on a device. It is a MoonBit
@@ -328,16 +330,28 @@ made, it opens the loader at run time, and it links against nothing. Where the
 Vulkan headers are absent the file still compiles, and the backend reports that
 the loader cannot be reached instead of failing to build.
 
+`src/examples/05-device` opens Metal, Vulkan and GLES in turn. Every available
+backend runs the same clear, triangle and compute read-back checks; GLES runs
+clear and compute and marks the triangle step as skipped because it does not
+execute render pipelines.
+
 ```bash
 moon run src/examples/05-device --target native
 ```
 
+On macOS:
+
 ```
-device:  llvmpipe (LLVM 21.1.8, 256 bits)
-clear:   4x4 read back as 51,102,153,255
-triangle: 512 of 4096 pixels in the triangle's colour
-compute: 1024 of 1024 words read back as 2n+1
+metal:  Apple M4
+metal:  clear:    4x4 read back as 51,102,153,255
+metal:  triangle: 512 of 4096 pixels in the triangle's colour
+metal:  compute:  1024 of 1024 words read back as 2n+1
+vulkan: none — vulkan: this build has no Vulkan headers, so the loader cannot be reached
+gles:   none — gles: libEGL.so.1 or libGLESv2.so.2 not found
 ```
+
+On Linux with Mesa, the same example prints Vulkan and GLES blocks when those
+backends are available.
 
 To build it you need the Vulkan development headers and a driver: on Debian and
 Ubuntu, `libvulkan-dev` and `mesa-vulkan-drivers`. The loader is opened with
@@ -355,6 +369,21 @@ to check the package.
 | Read-back | a staging buffer and a copy on the same queue, for `read_texture`, `write_texture` and the examples |
 | Immediates | Vulkan push constants, in one 128-byte range on every pipeline layout |
 | Shaders | SPIR-V (`ShaderModuleDescriptor::spirv`) and WGSL (`ShaderModuleDescriptor::wgsl`) compiled directly to SPIR-V via `moonnaga` |
+
+## Render an image
+
+`src/examples/07-render` picks the first available render-capable backend
+(Metal or Vulkan), draws a triangle into a 256x256 texture with WGSL, reads the
+pixels back and writes a BMP file:
+
+```bash
+moon run src/examples/07-render --target native
+open _build/moonwgpu-render.bmp
+```
+
+The image comes from the real GPU; the terminal prints the backend, pixel count
+and output path. GLES is reported when it is the only backend because it does
+not execute render pipelines.
 
 ## Color interop & `SlotMap` memory tables
 
@@ -380,6 +409,7 @@ runnable example.
 - **Specification drift**: `scripts/spec_drift.py` verifies `TextureFormat`, `VertexFormat`, and `FeatureName` against the pinned W3C WebGPU spec (`spec/spec/index.bs`).
 - **CTS & backend parity**: `scripts/cts_index.py` / `scripts/cts_check.py` verify the WebGPU CTS ledger, `scripts/targets.py --check` enforces identical test counts across all four targets (`wasm`, `wasm-gc`, `js`, `native`), and `conformance/js/run.mjs` drives the JS host facade.
 - **Live GPU drivers**: `vulkan` CI runs against Mesa `lavapipe` (`MOONWGPU_VULKAN_LIVE=1`), including direct `moonnaga` WGSL compilation and `set=0`/`set=1` multi-bind-group compute; `gles` CI runs against headless Mesa EGL/OpenGL ES 3.1 (`MOONWGPU_GLES_LIVE=1`).
+- **Metal on Apple hardware**: `MOONWGPU_METAL_LIVE=1 moon test --target native` runs the Metal suite, including render/compute pipelines, read-back, and headless `CAMetalLayer` surfaces.
 - **Formal invariants**: `src/laws` is verified with `moon prove` + `z3` in CI.
 
 ## Backends

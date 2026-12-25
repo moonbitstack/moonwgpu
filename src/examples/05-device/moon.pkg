@@ -4,6 +4,8 @@ pkgtype(kind: "executable")
 import {
   "moonbitstack/moonwgpu",
   "moonbitstack/moonwgpu/types",
+  "moonbitstack/moonwgpu/hal" @hal,
+  "moonbitstack/moonwgpu/hal/metal",
   "moonbitstack/moonwgpu/hal/vulkan",
-  "moonbitstack/moonwgpu/shaders",
+  "moonbitstack/moonwgpu/hal/gles",
 }

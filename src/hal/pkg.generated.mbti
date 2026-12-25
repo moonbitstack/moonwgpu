@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "moonbitstack/moonwgpu/hal"
 
 import {
@@ -40,10 +40,11 @@ pub(open) trait Hal {
   fn write_buffer(Self, @types.BufferId, Int32, Bytes) -> Unit raise HalError
   fn read_buffer(Self, @types.BufferId, Int32, Int32) -> Bytes raise HalError
   fn create_texture(Self, @types.TextureDescriptor) -> @types.TextureId raise HalError
+  fn adopt_texture(Self, @types.TextureId, @types.TextureDescriptor) -> Unit raise HalError
   fn destroy_texture(Self, @types.TextureId) -> Unit
   fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -> @types.TextureViewId raise HalError
   fn create_sampler(Self, @types.SamplerDescriptor) -> @types.SamplerId raise HalError
-  fn create_shader_module(Self, @types.ShaderModuleDescriptor) -> @types.ShaderModuleId raise HalError
+  fn create_shader_module(Self, @types.ShaderModuleDescriptor, features? : @types.Features) -> @types.ShaderModuleId raise HalError
   fn compilation_info(Self, @types.ShaderModuleId) -> Array[@types.CompilationMessage]
   fn create_bind_group_layout(Self, @types.BindGroupLayoutDescriptor) -> @types.BindGroupLayoutId raise HalError
   fn create_bind_group(Self, @types.BindGroupDescriptor) -> @types.BindGroupId raise HalError
@@ -54,6 +55,7 @@ pub(open) trait Hal {
   fn create_external_texture(Self, @types.ExternalTextureDescriptor) -> @types.ExternalTextureId raise HalError
   fn destroy_external_texture(Self, @types.ExternalTextureId) -> Unit
   fn submit(Self, Array[@types.Command]) -> Unit raise HalError
+  fn wait(Self) -> Unit raise HalError
   fn read_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32) -> Bytes raise HalError
   fn write_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32, Bytes) -> Unit raise HalError
 }

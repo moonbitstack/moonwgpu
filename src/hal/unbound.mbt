@@ -79,6 +79,11 @@ pub impl Hal for Unbound with fn create_texture(self, _descriptor) -> @types.Tex
 }
 
 ///|
+pub impl Hal for Unbound with fn adopt_texture(self, _id, _descriptor) -> Unit raise HalError {
+  raise HalError::unsupported(self.reason())
+}
+
+///|
 pub impl Hal for Unbound with fn destroy_texture(_self, _id) {
   ()
 }
@@ -98,7 +103,12 @@ pub impl Hal for Unbound with fn create_sampler(self, _descriptor) -> @types.Sam
 }
 
 ///|
-pub impl Hal for Unbound with fn create_shader_module(self, _descriptor) -> @types.ShaderModuleId raise HalError {
+pub impl Hal for Unbound with fn create_shader_module(
+  self,
+  _descriptor,
+  features? : @types.Features,
+) -> @types.ShaderModuleId raise HalError {
+  ignore(features)
   raise HalError::unsupported(self.reason())
 }
 
@@ -153,6 +163,11 @@ pub impl Hal for Unbound with fn submit(self, _commands) -> Unit raise HalError 
 }
 
 ///|
+pub impl Hal for Unbound with fn wait(self) -> Unit raise HalError {
+  raise HalError::unsupported(self.reason())
+}
+
+///|
 pub impl Hal for Unbound with fn read_texture(
   self,
   _id,
@@ -186,6 +201,7 @@ pub extend Unbound with Hal::{
   write_buffer,
   read_buffer,
   create_texture,
+  adopt_texture,
   destroy_texture,
   create_texture_view,
   create_sampler,
@@ -200,6 +216,7 @@ pub extend Unbound with Hal::{
   create_external_texture,
   destroy_external_texture,
   submit,
+  wait,
   read_texture,
   write_texture,
 }

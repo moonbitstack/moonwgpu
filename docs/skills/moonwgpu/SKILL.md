@@ -194,12 +194,11 @@ test {
 - **A canvas is a surface plus a context.** `CanvasContext::new(surface~)` takes
   a `@hal.Surface` a host implements over its window; `configure` binds a device
   and a format, `get_current_texture` returns an ordinary `Texture`.
-- **One backend runs on a device.** `@vulkan.open()` returns a backend with an
-  `available()`, and where a loader and a driver are present it renders,
-  dispatches and reads back; `hal/metal`, `hal/dx12`, `hal/gles` and `web` still
-  hand back a backend whose every call raises `Internal` with its reason, so
-  code written for them compiles and fails where the driver would have
-  answered.
+- **Two backends run on a device.** `@vulkan.open()` and `@metal.open()` return
+  backends with `available()`. On macOS a Metal device renders, dispatches,
+  reads back and presents through `CAMetalLayer`; where no device exists
+  `open()` returns a backend that explains itself. `hal/dx12` and `web` still
+  hand back a backend whose every call raises `Internal` with its reason.
 - **SPIR-V is what the device takes.** `ShaderModuleDescriptor::spirv(words~)`
   compiles; a WGSL module is created with an error a caller can read through
   `getCompilationInfo`, and a pipeline built on one refuses.

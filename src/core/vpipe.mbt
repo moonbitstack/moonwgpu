@@ -51,6 +51,27 @@ fn validate_vertex_buffer_layout(
 }
 
 ///|
+fn is_dual_source_factor(factor : @types.BlendFactor) -> Bool {
+  match factor {
+    @types.BlendFactor::Src1
+    | @types.BlendFactor::OneMinusSrc1
+    | @types.BlendFactor::Src1Alpha
+    | @types.BlendFactor::OneMinusSrc1Alpha => true
+    _ => false
+  }
+}
+
+///|
+fn is_float32_format(format : @types.TextureFormat) -> Bool {
+  match format {
+    @types.TextureFormat::R32float
+    | @types.TextureFormat::Rg32float
+    | @types.TextureFormat::Rgba32float => true
+    _ => false
+  }
+}
+
+///|
 /// The rules a `GPURenderPipelineDescriptor` must satisfy.
 ///
 /// A pipeline whose shaders were compiled would also be checked against what
@@ -61,6 +82,7 @@ fn validate_vertex_buffer_layout(
 pub fn validate_render_pipeline_descriptor(
   descriptor : @types.RenderPipelineDescriptor,
   limits : @types.Limits,
+  features~ : @types.Features = @types.Features::none(),
 ) -> Unit raise Refused {
   let vertex = descriptor.vertex
   require(
@@ -100,6 +122,15 @@ pub fn validate_render_pipeline_descriptor(
     limits.max_vertex_attributes,
     attributes,
   )
+  if descriptor.primitive.unclipped_depth {
+    require(
+      features.contains(@types.DepthClipControl),
+      @types.MissingFeature,
+      "descriptor.primitive.unclippedDepth",
+      "depth-clip-control",
+      "feature disabled",
+    )
+  }
   // A strip topology consumes the index format and the others must not carry
   // one.
   let strip = descriptor.primitive.topology ==
@@ -194,8 +225,11 @@ pub fn validate_render_pipeline_descriptor(
       let mut bytes_per_sample = 0
       for target in fragment.targets {
         let info = target.format.info()
+        let rg11_renderable = target.format ==
+          @types.TextureFormat::Rg11b10ufloat &&
+          features.contains(@types.Rg11b10ufloatRenderable)
         require(
-          info.render_attachment,
+          info.render_attachment || rg11_renderable,
           @types.InvalidFragmentState,
           "descriptor.fragment.targets.format",
           "a renderable format",
@@ -203,21 +237,39 @@ pub fn validate_render_pipeline_descriptor(
         )
         if sample_count > 1 {
           require(
-            info.multisample,
+            info.multisample || rg11_renderable,
             @types.InvalidMultisampleState,
             "descriptor.fragment.targets.format",
             "a format that supports multisampling",
             target.format.name(),
           )
         }
-        if target.blend is Some(_) {
-          require(
-            info.blendable,
-            @types.InvalidFragmentState,
-            "descriptor.fragment.targets.blend",
-            "a blendable format",
-            target.format.name(),
-          )
+        match target.blend {
+          Some(blend) => {
+            let f32_blendable = is_float32_format(target.format) &&
+              features.contains(@types.Float32Blendable)
+            require(
+              info.blendable || rg11_renderable || f32_blendable,
+              @types.InvalidFragmentState,
+              "descriptor.fragment.targets.blend",
+              "a blendable format",
+              target.format.name(),
+            )
+            let uses_dual = is_dual_source_factor(blend.color.src_factor) ||
+              is_dual_source_factor(blend.color.dst_factor) ||
+              is_dual_source_factor(blend.alpha.src_factor) ||
+              is_dual_source_factor(blend.alpha.dst_factor)
+            if uses_dual {
+              require(
+                features.contains(@types.DualSourceBlending),
+                @types.MissingFeature,
+                "descriptor.fragment.targets.blend",
+                "dual-source-blending",
+                "feature disabled",
+              )
+            }
+          }
+          None => ()
         }
         bytes_per_sample = bytes_per_sample + info.bytes_per_sample
       }

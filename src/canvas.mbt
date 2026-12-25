@@ -76,6 +76,12 @@ pub fn CanvasContext::configure(
   self.surface.configure(configuration) catch {
     error => raise @core.Refused::from_hal(error)
   }
+  if self.is_configured() {
+    match self.device {
+      Some(previous) => previous.hub.release_surface_textures()
+      None => ()
+    }
+  }
   self.device = Some(device)
   self.configuration = Some(configuration)
 }
@@ -83,6 +89,10 @@ pub fn CanvasContext::configure(
 ///|
 /// `unconfigure`: drop the configuration and the frames held for it.
 pub fn CanvasContext::unconfigure(self : CanvasContext) -> Unit {
+  match self.device {
+    Some(device) => device.hub.release_surface_textures()
+    _ => ()
+  }
   self.surface.unconfigure()
   self.device = None
   self.configuration = None
@@ -114,9 +124,6 @@ pub fn CanvasContext::get_current_texture(
     "a live device",
     "a destroyed device",
   )
-  let frame = self.surface.acquire() catch {
-    error => raise @core.Refused::from_hal(error)
-  }
   let descriptor = @types.TextureDescriptor::new(
     size=self.surface.size(),
     format=configuration.format,
@@ -124,6 +131,10 @@ pub fn CanvasContext::get_current_texture(
     view_formats=configuration.view_formats,
     label=self.surface.name(),
   )
+  let frame = self.surface.acquire() catch {
+    error => raise @core.Refused::from_hal(error)
+  }
+  let descriptor = device.hub.adopt_surface_texture(frame.texture, descriptor)
   { device, id: frame.texture, descriptor, destroyed: false, }
 }
 
@@ -133,7 +144,26 @@ pub fn CanvasContext::present(
   self : CanvasContext,
   texture~ : Texture,
 ) -> Unit raise @core.Refused {
+  let device = match self.device {
+    Some(device) => device
+    None =>
+      raise @core.invalid(
+        @types.InvalidCanvasConfiguration,
+        "canvas",
+        "a configured context",
+        "an unconfigured one",
+      )
+  }
+  @core.require(
+    !device.destroyed(),
+    @types.InvalidResource,
+    "canvas.device",
+    "a live device",
+    "a destroyed device",
+  )
+  device.hub.present_surface_texture(texture.id())
   self.surface.present(texture.id()) catch {
     error => raise @core.Refused::from_hal(error)
   }
+  device.hub.retire_surface_texture(texture.id())
 }

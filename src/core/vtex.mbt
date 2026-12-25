@@ -234,8 +234,11 @@ pub fn validate_texture_descriptor(
       "RENDER_ATTACHMENT on a multisampled texture",
       describe_usages(bits, texture_usage_names()),
     )
+    let is_rg11b10_renderable = descriptor.format ==
+      @types.TextureFormat::Rg11b10ufloat &&
+      features.contains(@types.Rg11b10ufloatRenderable)
     require(
-      info.multisample,
+      info.multisample || is_rg11b10_renderable,
       @types.InvalidTextureSampleCount,
       "descriptor.format",
       "a format that supports multisampling",
@@ -254,7 +257,11 @@ pub fn validate_texture_descriptor(
     // A depth or stencil format is renderable as a depth-stencil attachment
     // even though it is never a colour target.
     let renderable = info.render_attachment ||
-      info.aspect != @types.FormatAspect::Color
+      info.aspect != @types.FormatAspect::Color ||
+      (
+        descriptor.format == @types.TextureFormat::Rg11b10ufloat &&
+        features.contains(@types.Rg11b10ufloatRenderable)
+      )
     require(
       renderable,
       @types.InvalidTextureUsage,
@@ -271,8 +278,13 @@ pub fn validate_texture_descriptor(
     )
   }
   if (bits & @types.TextureUsages::storage_binding().bits()) != 0U {
+    let storage_ok = info.storage != @types.StorageAccess::None ||
+      (
+        descriptor.format == @types.TextureFormat::Bgra8unorm &&
+        features.contains(@types.Bgra8unormStorage)
+      )
     require(
-      info.storage != @types.StorageAccess::None,
+      storage_ok,
       @types.InvalidTextureUsage,
       "descriptor.format",
       "a format with a storage capability",
@@ -535,6 +547,41 @@ pub fn validate_texture_view_descriptor(
         "a subset of the texture's usages",
         "a wider set",
       )
+    None => ()
+  }
+  match view.swizzle {
+    Some(swizzle) => {
+      require(
+        features.contains(@types.TextureComponentSwizzle),
+        @types.MissingFeature,
+        "descriptor.swizzle",
+        "texture-component-swizzle",
+        "feature disabled",
+      )
+      require_int(
+        swizzle.length() == 4,
+        @types.InvalidTextureViewDescriptor,
+        "descriptor.swizzle",
+        4,
+        swizzle.length(),
+      )
+      for i in 0..<4 {
+        let ch = swizzle[i]
+        let ok = ch == 'r' ||
+          ch == 'g' ||
+          ch == 'b' ||
+          ch == 'a' ||
+          ch == '0' ||
+          ch == '1'
+        require(
+          ok,
+          @types.InvalidTextureViewDescriptor,
+          "descriptor.swizzle",
+          "characters from r, g, b, a, 0, 1",
+          swizzle,
+        )
+      }
+    }
     None => ()
   }
 }

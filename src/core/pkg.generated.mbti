@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "moonbitstack/moonwgpu/core"
 
 import {
@@ -27,9 +27,9 @@ pub fn resolve_aspect_format(@types.TextureFormat, @types.TextureAspect) -> @typ
 
 pub fn texture_usage_names() -> Array[(String, UInt32)]
 
-pub fn validate_bind_group_descriptor(@types.BindGroupDescriptor, BindGroupLayoutState, Map[UInt64, BufferState], Map[UInt64, ViewState], Map[UInt64, TextureState], Map[UInt64, SamplerState], @types.Limits) -> Unit raise Refused
+pub fn validate_bind_group_descriptor(@types.BindGroupDescriptor, BindGroupLayoutState, Map[UInt64, BufferState], Map[UInt64, ViewState], Map[UInt64, TextureState], Map[UInt64, SamplerState], @types.Limits, features? : @types.Features) -> Unit raise Refused
 
-pub fn validate_bind_group_layout_descriptor(@types.BindGroupLayoutDescriptor, @types.Limits) -> Unit raise Refused
+pub fn validate_bind_group_layout_descriptor(@types.BindGroupLayoutDescriptor, @types.Limits, features? : @types.Features) -> Unit raise Refused
 
 pub fn validate_buffer_descriptor(@types.BufferDescriptor, @types.Limits) -> Unit raise Refused
 
@@ -43,7 +43,7 @@ pub fn validate_copy_buffer_to_buffer(BufferState, Int32, BufferState, Int32, In
 
 pub fn validate_pipeline_layout_descriptor(@types.PipelineLayoutDescriptor, @types.Limits) -> Unit raise Refused
 
-pub fn validate_render_pipeline_descriptor(@types.RenderPipelineDescriptor, @types.Limits) -> Unit raise Refused
+pub fn validate_render_pipeline_descriptor(@types.RenderPipelineDescriptor, @types.Limits, features? : @types.Features) -> Unit raise Refused
 
 pub fn validate_sampler_descriptor(@types.SamplerDescriptor) -> Unit raise Refused
 
@@ -125,6 +125,7 @@ pub struct Hub {
   uncaptured : Array[Refused]
   mut handler : ((Refused) -> Unit)?
 }
+pub fn Hub::adopt_surface_texture(Self, @types.TextureId, @types.TextureDescriptor) -> @types.TextureDescriptor raise Refused
 pub fn Hub::backend_name(Self) -> String
 pub fn Hub::bind_group_layout(Self, @types.BindGroupLayoutId) -> BindGroupLayoutState raise Refused
 pub fn Hub::buffer(Self, @types.BufferId) -> BufferState raise Refused
@@ -157,15 +158,19 @@ pub fn Hub::lose(Self) -> Unit
 pub fn Hub::new(&@hal.Hal, @types.Limits, @types.Features) -> Self
 pub fn Hub::pipeline_layout(Self, @types.PipelineLayoutId) -> PipelineLayoutState raise Refused
 pub fn Hub::pop_error_scope(Self) -> Array[Refused] raise Refused
+pub fn Hub::present_surface_texture(Self, @types.TextureId) -> Unit raise Refused
 pub fn Hub::push_error_scope(Self, @types.ErrorFilter) -> Unit
 pub fn Hub::read_buffer(Self, @types.BufferId, Int32, Int32) -> Bytes raise Refused
+pub fn Hub::release_surface_textures(Self) -> Unit
 pub fn Hub::render_pipeline_layout(Self, @types.RenderPipelineId) -> @types.PipelineLayoutId? raise Refused
 pub fn Hub::report(Self, Refused) -> Refused
+pub fn Hub::retire_surface_texture(Self, @types.TextureId) -> Unit
 pub fn Hub::set_handler(Self, ((Refused) -> Unit)?) -> Unit
 pub fn Hub::submit(Self, Array[@types.Command]) -> Unit raise Refused
 pub fn Hub::texture(Self, @types.TextureId) -> TextureState raise Refused
 pub fn Hub::uncaptured_errors(Self) -> Array[Refused]
 pub fn Hub::unmap_write(Self, @types.BufferId, Int32, Bytes) -> Unit raise Refused
+pub fn Hub::wait(Self) -> Unit raise Refused
 pub fn Hub::write_buffer(Self, @types.BufferId, Int32, Bytes) -> Unit raise Refused
 pub fn Hub::write_texture(Self, @types.TexelCopyTextureInfo, Bytes, @types.TexelCopyBufferLayout) -> Unit raise Refused
 
@@ -186,6 +191,7 @@ pub struct ShaderModuleState {
 pub struct TextureState {
   descriptor : @types.TextureDescriptor
   mut destroyed : Bool
+  surface_owned : Bool
 }
 
 pub struct UsageScope {

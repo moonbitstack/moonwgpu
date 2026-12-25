@@ -1,16 +1,168 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "moonbitstack/moonwgpu/hal/metal"
 
 import {
+  "moonbitstack/moonnaga",
+  "moonbitstack/moonnaga/valid",
   "moonbitstack/moonwgpu/hal",
+  "moonbitstack/moonwgpu/types",
 }
 
 // Values
-pub fn open() -> @hal.Unbound
+pub fn open() -> Backend
 
 // Errors
 
 // Types and methods
+pub struct Backend {
+  mut device : Int64
+  mut queue : Int64
+  reason : String
+  caps : DeviceCaps
+  buffers : Map[UInt64, BufferRecord]
+  textures : Map[UInt64, TextureRecord]
+  views : Map[UInt64, ViewRecord]
+  shaders : Map[UInt64, ShaderRecord]
+  bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
+  bind_groups : Map[UInt64, @types.BindGroupDescriptor]
+  pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
+  compute_pipelines : Map[UInt64, ComputePipelineRecord]
+  render_pipelines : Map[UInt64, RenderPipelineRecord]
+  samplers : Map[UInt64, SamplerRecord]
+  query_sets : Map[UInt64, QuerySetRecord]
+  external_textures : Map[UInt64, ExternalTextureRecord]
+  pending_surface_textures : Map[UInt64, Int64]
+  msl_library_cache : Map[String, Int64]
+  compute_pipeline_cache : Map[String, Int64]
+  render_pipeline_cache : Map[String, Int64]
+  mut library_cache_hits : Int64
+  mut pipeline_cache_hits : Int64
+  mut next_id : UInt64
+}
+pub fn Backend::adopt_metal_layer(Self, layer_handle~ : Int64, width~ : Int32, height~ : Int32, scale? : Double, maximum_drawable_count? : Int32, label? : String) -> MetalSurface raise @hal.HalError
+pub fn Backend::available(Self) -> Bool
+pub fn Backend::buffer_bytes(Self, @types.BufferId) -> Array[Byte] raise @hal.HalError
+pub fn Backend::capabilities(Self) -> DeviceCaps
+pub fn Backend::close(Self) -> Unit
+pub fn Backend::completed_submissions(Self) -> Int64
+pub fn Backend::create_layer_surface(Self, width~ : Int32, height~ : Int32, scale? : Double, maximum_drawable_count? : Int32, label? : String) -> MetalSurface raise @hal.HalError
+pub fn Backend::create_window_surface(Self, width~ : Int32, height~ : Int32, title? : String, maximum_drawable_count? : Int32) -> MetalSurface raise @hal.HalError
+pub fn Backend::device_name(Self) -> String
+pub fn Backend::heap_allocations(Self) -> Int64
+pub fn Backend::library_cache_hits(Self) -> Int64
+pub fn Backend::metal4_capabilities(Self) -> Int32
+pub fn Backend::pending_submissions(Self) -> Int64
+pub fn Backend::pipeline_cache_hits(Self) -> Int64
+pub fn Backend::reason(Self) -> String
+pub fn Backend::residency_set_active(Self) -> Bool
+pub fn Backend::staging_reuses(Self) -> Int64
+pub fn Backend::submissions(Self) -> Int64
+pub fn Backend::texture_bytes(Self, @types.TextureId) -> Array[Byte] raise @hal.HalError
+pub impl @hal.Hal for Backend
+
+pub struct BufferRecord {
+  handle : Int64
+  descriptor : @types.BufferDescriptor
+  mut destroyed : Bool
+}
+
+pub struct ComputePipelineRecord {
+  handle : Int64
+  workgroup_size : Array[Int32]
+  // private fields
+}
+
+pub struct DeviceCaps {
+  supports_bc : Bool
+  supports_apple2 : Bool
+  supports_apple3 : Bool
+  supports_apple6 : Bool
+  supports_mac2 : Bool
+  supports_f32_filtering : Bool
+  supports_timestamp_stage : Bool
+  supports_timestamp_draw : Bool
+  supports_timestamp_dispatch : Bool
+  has_unified_memory : Bool
+  max_buffer_length : Int64
+  max_threads_per_threadgroup : Int64
+  recommended_max_working_set : Int64
+  supports_metal3 : Bool
+  supports_metal4 : Bool
+  supports_residency_sets : Bool
+}
+
+pub struct ExternalTextureRecord {
+  handle : Int64
+  descriptor : @types.ExternalTextureDescriptor
+  mut destroyed : Bool
+}
+
+pub struct MetalSurface {
+  backend : Backend
+  mut handle : Int64
+  name : String
+  mut width : Int32
+  mut height : Int32
+  mut scale : Double
+  mut configured : Bool
+  mut configured_pixel_width : Int32
+  mut configured_pixel_height : Int32
+  mut visible : Bool
+  mut open : Bool
+  maximum_drawable_count : Int32
+  mut current_texture_id : UInt64
+  mut current_drawable : Int64
+  mut current_suboptimal : Bool
+}
+pub fn MetalSurface::close(Self) -> Unit
+pub fn MetalSurface::is_open(Self) -> Bool
+pub fn MetalSurface::maximum_drawable_count(Self) -> Int32
+pub fn MetalSurface::poll_events(Self) -> Bool
+pub fn MetalSurface::resize(Self, width~ : Int32, height~ : Int32, scale? : Double) -> Unit
+pub fn MetalSurface::scale(Self) -> Double
+pub fn MetalSurface::set_visible(Self, Bool) -> Unit
+pub impl @hal.Surface for MetalSurface
+
+pub struct QuerySetRecord {
+  handle : Int64
+  descriptor : @types.QuerySetDescriptor
+  mut destroyed : Bool
+}
+
+pub struct RenderPipelineRecord {
+  handle : Int64
+  bias_constant : Int32
+  bias_slope : Double
+  bias_clamp : Double
+  // private fields
+}
+
+pub struct SamplerRecord {
+  handle : Int64
+  descriptor : @types.SamplerDescriptor
+}
+
+pub struct ShaderRecord {
+  shader : @moonnaga.Module?
+  info : @valid.ModuleInfo?
+  libraries : Map[String, Int64]
+  entry_names : Map[String, String]
+  workgroup_sizes : Map[String, Array[Int32]]
+  messages : Array[@types.CompilationMessage]
+}
+
+pub struct TextureRecord {
+  handle : Int64
+  descriptor : @types.TextureDescriptor
+  storage_mode : UInt64
+  mut destroyed : Bool
+}
+
+pub struct ViewRecord {
+  handle : Int64
+  texture : UInt64
+  descriptor : @types.TextureViewDescriptor
+}
 
 // Type aliases
 

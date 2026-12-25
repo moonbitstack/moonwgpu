@@ -7,6 +7,7 @@
 fn validate_bind_group_layout_entry(
   entry : @types.BindGroupLayoutEntry,
   limits : @types.Limits,
+  features : @types.Features,
 ) -> Unit raise Refused {
   require_int(
     entry.binding >= 0 && entry.binding < limits.max_bindings_per_bind_group,
@@ -74,15 +75,19 @@ fn validate_bind_group_layout_entry(
     }
     StorageTexture(layout) => {
       let info = layout.format.info()
-      let supported = match layout.access {
-        WriteOnly =>
-          info.storage == @types.StorageAccess::WriteOnly ||
-          info.storage == @types.StorageAccess::Both
-        ReadOnly =>
-          info.storage == @types.StorageAccess::ReadOnly ||
-          info.storage == @types.StorageAccess::Both
-        ReadWrite => info.storage == @types.StorageAccess::Both
-      }
+      let bgra_storage = layout.format == @types.TextureFormat::Bgra8unorm &&
+        layout.access == @types.StorageTextureAccess::WriteOnly &&
+        features.contains(@types.Bgra8unormStorage)
+      let supported = bgra_storage ||
+        (match layout.access {
+          WriteOnly =>
+            info.storage == @types.StorageAccess::WriteOnly ||
+            info.storage == @types.StorageAccess::Both
+          ReadOnly =>
+            info.storage == @types.StorageAccess::ReadOnly ||
+            info.storage == @types.StorageAccess::Both
+          ReadWrite => info.storage == @types.StorageAccess::Both
+        })
       require(
         supported,
         @types.InvalidBindGroupLayout,
@@ -110,10 +115,11 @@ fn validate_bind_group_layout_entry(
 pub fn validate_bind_group_layout_descriptor(
   descriptor : @types.BindGroupLayoutDescriptor,
   limits : @types.Limits,
+  features~ : @types.Features = @types.Features::none(),
 ) -> Unit raise Refused {
   let seen = Map([])
   for entry in descriptor.entries {
-    validate_bind_group_layout_entry(entry, limits)
+    validate_bind_group_layout_entry(entry, limits, features)
     require(
       seen.get(entry.binding) is None,
       @types.InvalidBindGroupLayout,
@@ -151,6 +157,7 @@ pub fn validate_bind_group_descriptor(
   textures : Map[UInt64, TextureState],
   samplers : Map[UInt64, SamplerState],
   limits : @types.Limits,
+  features~ : @types.Features = @types.Features::none(),
 ) -> Unit raise Refused {
   let declared = Map([])
   for entry in layout.descriptor.entries {
@@ -182,9 +189,9 @@ pub fn validate_bind_group_descriptor(
       (Sampler(layout), Sampler(id)) =>
         validate_sampler_binding(id, layout, samplers)
       (Texture(layout), TextureView(id)) =>
-        validate_texture_binding(id, layout, views, textures)
+        validate_texture_binding(id, layout, views, textures, features)
       (StorageTexture(layout), TextureView(id)) =>
-        validate_storage_texture_binding(id, layout, views, textures)
+        validate_storage_texture_binding(id, layout, views, textures, features)
       _ =>
         raise invalid(
           @types.InvalidBindGroup,
@@ -354,6 +361,7 @@ fn validate_texture_binding(
   layout : @types.TextureBindingLayout,
   views : Map[UInt64, ViewState],
   textures : Map[UInt64, TextureState],
+  features : @types.Features,
 ) -> Unit raise Refused {
   let view = match views.get(id.raw()) {
     Some(view) => view
@@ -383,8 +391,11 @@ fn validate_texture_binding(
     describe_usages(texture.descriptor.usage.bits(), texture_usage_names()),
   )
   let sample_type = view.format.info().sample_type
+  let f32_filterable = is_float32_format(view.format) &&
+    features.contains(@types.Float32Filterable)
   let compatible = match layout.sample_type {
-    @types.SampleType::Float => sample_type == @types.SampleType::Float
+    @types.SampleType::Float =>
+      sample_type == @types.SampleType::Float || f32_filterable
     @types.SampleType::UnfilterableFloat =>
       sample_type == @types.SampleType::Float ||
       sample_type == @types.SampleType::UnfilterableFloat
@@ -422,6 +433,7 @@ fn validate_storage_texture_binding(
   layout : @types.StorageTextureBindingLayout,
   views : Map[UInt64, ViewState],
   textures : Map[UInt64, TextureState],
+  features : @types.Features,
 ) -> Unit raise Refused {
   let view = match views.get(id.raw()) {
     Some(view) => view
@@ -465,16 +477,20 @@ fn validate_storage_texture_binding(
     "another dimension",
   )
   let info = view.format.info()
-  let supported = match layout.access {
-    @types.StorageTextureAccess::WriteOnly =>
-      info.storage == @types.StorageAccess::WriteOnly ||
-      info.storage == @types.StorageAccess::Both
-    @types.StorageTextureAccess::ReadOnly =>
-      info.storage == @types.StorageAccess::ReadOnly ||
-      info.storage == @types.StorageAccess::Both
-    @types.StorageTextureAccess::ReadWrite =>
-      info.storage == @types.StorageAccess::Both
-  }
+  let bgra_storage = view.format == @types.TextureFormat::Bgra8unorm &&
+    layout.access == @types.StorageTextureAccess::WriteOnly &&
+    features.contains(@types.Bgra8unormStorage)
+  let supported = bgra_storage ||
+    (match layout.access {
+      @types.StorageTextureAccess::WriteOnly =>
+        info.storage == @types.StorageAccess::WriteOnly ||
+        info.storage == @types.StorageAccess::Both
+      @types.StorageTextureAccess::ReadOnly =>
+        info.storage == @types.StorageAccess::ReadOnly ||
+        info.storage == @types.StorageAccess::Both
+      @types.StorageTextureAccess::ReadWrite =>
+        info.storage == @types.StorageAccess::Both
+    })
   require(
     supported,
     @types.InvalidBindGroup,

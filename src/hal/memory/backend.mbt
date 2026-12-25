@@ -45,6 +45,7 @@ pub struct Backend {
   features : @types.Features
   buffers : @stlseq.SlotMap[BufferRecord]
   textures : @stlseq.SlotMap[TextureRecord]
+  surface_textures : Map[UInt64, TextureRecord]
   views : @stlseq.SlotMap[@types.TextureViewDescriptor]
   samplers : @stlseq.SlotMap[@types.SamplerDescriptor]
   shader_modules : @stlseq.SlotMap[ShaderModuleRecord]
@@ -84,6 +85,14 @@ fn[T] slot_get(map : @stlseq.SlotMap[T], raw : UInt64) -> T? {
 }
 
 ///|
+fn Backend::texture_record(self : Backend, raw : UInt64) -> TextureRecord? {
+  match slot_get(self.textures, raw) {
+    Some(record) => Some(record)
+    None => self.surface_textures.get(raw)
+  }
+}
+
+///|
 /// A backend offering the limits and features every WebGPU implementation must
 /// offer, and nothing optional.
 pub fn Backend::new() -> Backend {
@@ -102,6 +111,7 @@ pub fn Backend::with_capabilities(capabilities : Capabilities) -> Backend {
     features: capabilities.features,
     buffers: @stlseq.SlotMap::new(),
     textures: @stlseq.SlotMap::new(),
+    surface_textures: Map([]),
     views: @stlseq.SlotMap::new(),
     samplers: @stlseq.SlotMap::new(),
     shader_modules: @stlseq.SlotMap::new(),
@@ -142,7 +152,7 @@ pub fn Backend::texture_bytes(
   id : @types.TextureId,
   mip_level~ : Int32 = 0,
 ) -> Array[Byte] raise @hal.HalError {
-  match slot_get(self.textures, id.raw()) {
+  match self.texture_record(id.raw()) {
     Some(record) =>
       if mip_level < 0 || mip_level >= record.levels.length() {
         raise @hal.HalError::missing("mip \{mip_level} of texture \{id.raw()}")
@@ -271,10 +281,27 @@ pub impl @hal.Hal for Backend with fn create_texture(self, descriptor) -> @types
 }
 
 ///|
+pub impl @hal.Hal for Backend with fn adopt_texture(self, id, descriptor) -> Unit raise @hal.HalError {
+  if slot_get(self.textures, id.raw()) is Some(_) {
+    raise @hal.HalError::failed("memory: texture \{id.raw()} already exists")
+  }
+  match self.surface_textures.get(id.raw()) {
+    Some(record) if !record.destroyed =>
+      raise @hal.HalError::failed("memory: texture \{id.raw()} is still in use")
+    _ => ()
+  }
+  self.surface_textures[id.raw()] = make_texture(descriptor)
+}
+
+///|
 pub impl @hal.Hal for Backend with fn destroy_texture(self, id) {
   match slot_get(self.textures, id.raw()) {
     Some(record) => record.destroyed = true
-    None => ()
+    None =>
+      match self.surface_textures.get(id.raw()) {
+        Some(record) => record.destroyed = true
+        None => ()
+      }
   }
 }
 
@@ -284,7 +311,7 @@ pub impl @hal.Hal for Backend with fn create_texture_view(
   texture,
   descriptor,
 ) -> @types.TextureViewId raise @hal.HalError {
-  if slot_get(self.textures, texture.raw()) is None {
+  if self.texture_record(texture.raw()) is None {
     raise @hal.HalError::missing("texture \{texture.raw()}")
   }
   let id = pack_key(self.views.insert(descriptor))
@@ -298,7 +325,12 @@ pub impl @hal.Hal for Backend with fn create_sampler(self, descriptor) -> @types
 }
 
 ///|
-pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> @types.ShaderModuleId raise @hal.HalError {
+pub impl @hal.Hal for Backend with fn create_shader_module(
+  self,
+  descriptor,
+  features? : @types.Features,
+) -> @types.ShaderModuleId raise @hal.HalError {
+  let enabled = features.unwrap_or(self.features)
   let msgs : Array[@types.CompilationMessage] = match descriptor.code {
     @types.ShaderSource::Wgsl(source) =>
       match @compile.parse(source) {
@@ -312,7 +344,16 @@ pub impl @hal.Hal for Backend with fn create_shader_module(self, descriptor) -> 
             ),
           ]
         Ok(shader) =>
-          match @valid.validate(shader, capabilities=@valid.capabilities_all) {
+          match
+            @valid.validate(shader, capabilities={
+              f16: enabled.contains(@types.ShaderF16),
+              f64: false,
+              int64: false,
+              push_constant: true,
+              clip_distances: enabled.contains(@types.ClipDistances),
+              dual_source_blending: enabled.contains(@types.DualSourceBlending),
+              subgroups: enabled.contains(@types.Subgroups),
+            }) {
             Err(e) =>
               [
                 @types.CompilationMessage::new(
@@ -400,7 +441,7 @@ pub impl @hal.Hal for Backend with fn write_texture(
   mip_level,
   data,
 ) -> Unit raise @hal.HalError {
-  match slot_get(self.textures, id.raw()) {
+  match self.texture_record(id.raw()) {
     None => raise @hal.HalError::missing("texture \{id.raw()}")
     Some(record) => write_texels(record, origin, extent, mip_level, data)
   }
@@ -414,7 +455,7 @@ pub impl @hal.Hal for Backend with fn read_texture(
   extent,
   mip_level,
 ) -> Bytes raise @hal.HalError {
-  match slot_get(self.textures, id.raw()) {
+  match self.texture_record(id.raw()) {
     None => raise @hal.HalError::missing("texture \{id.raw()}")
     Some(record) =>
       Bytes::from_array(read_texels(record, origin, extent, mip_level))

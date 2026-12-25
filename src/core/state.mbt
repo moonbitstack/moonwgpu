@@ -14,6 +14,7 @@ pub struct BufferState {
 pub struct TextureState {
   descriptor : @types.TextureDescriptor
   mut destroyed : Bool
+  surface_owned : Bool
 }
 
 ///|

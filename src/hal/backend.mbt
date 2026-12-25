@@ -67,10 +67,20 @@ pub(open) trait Hal {
   /// the buffer is mapped for reading.
   fn read_buffer(Self, @types.BufferId, Int32, Int32) -> Bytes raise HalError
   fn create_texture(Self, @types.TextureDescriptor) -> @types.TextureId raise HalError
+  ///|
+  /// Register a texture a host surface already owns under its own identity.
+  /// The backend must accept `id` as a live texture; it must not allocate a
+  /// replacement id. Destroying it retires the backend's metadata, not the
+  /// host's drawable.
+  fn adopt_texture(Self, @types.TextureId, @types.TextureDescriptor) -> Unit raise HalError
   fn destroy_texture(Self, @types.TextureId) -> Unit
   fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -> @types.TextureViewId raise HalError
   fn create_sampler(Self, @types.SamplerDescriptor) -> @types.SamplerId raise HalError
-  fn create_shader_module(Self, @types.ShaderModuleDescriptor) -> @types.ShaderModuleId raise HalError
+  fn create_shader_module(
+    Self,
+    @types.ShaderModuleDescriptor,
+    features? : @types.Features,
+  ) -> @types.ShaderModuleId raise HalError
   ///|
   /// What the backend's shader compiler said about a module. A backend without
   /// a compiler reports nothing, which is not the same as reporting success:
@@ -92,6 +102,10 @@ pub(open) trait Hal {
   /// Run the commands in order. Every resource the commands name exists: the
   /// layer above has already refused a command buffer that outlives one.
   fn submit(Self, Array[@types.Command]) -> Unit raise HalError
+  ///|
+  /// Wait until every submission made before this call has completed. A
+  /// backend whose submissions are synchronous returns immediately.
+  fn wait(Self) -> Unit raise HalError
   ///|
   /// Copy the texels of one subresource into `data`, row by row, with no
   /// padding between rows. Used by the read-back path.
@@ -147,10 +161,13 @@ pub(open) trait Surface {
   /// present it reports the formats it can.
   fn capabilities(Self) -> @types.SurfaceCapabilities
   ///|
-  /// The next frame to render into. `suboptimal` says the frame is usable but
-  /// no longer matches the surface, which is the cue to reconfigure.
+  /// The frame to render into. A surface holds at most one acquired frame: if
+  /// one has been acquired and not yet presented, `acquire` returns that same
+  /// frame; otherwise it acquires the next one. `suboptimal` says the frame is
+  /// usable but no longer matches the surface, which is the cue to reconfigure.
   fn acquire(Self) -> @types.SurfaceFrame raise HalError
   ///|
-  /// Hand an acquired frame back for display.
+  /// Hand the currently acquired frame back for display. Refuse an id that is
+  /// not the frame `acquire` returned.
   fn present(Self, @types.TextureId) -> Unit raise HalError
 }

@@ -68,5 +68,6 @@ fn texture_state(
       usage~,
     ),
     destroyed: false,
+    surface_owned: false,
   }
 }

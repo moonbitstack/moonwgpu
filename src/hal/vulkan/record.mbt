@@ -28,6 +28,16 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
 }
 
 ///|
+pub impl @hal.Hal for Backend with fn wait(self) -> Unit raise @hal.HalError {
+  if !self.available() {
+    raise @hal.HalError::unsupported(self.reason())
+  }
+  if vk_device_wait(self.device) == 0 {
+    raise @hal.HalError::failed("vulkan: \{last_error()}")
+  }
+}
+
+///|
 fn Backend::apply(
   self : Backend,
   command : @types.Command,

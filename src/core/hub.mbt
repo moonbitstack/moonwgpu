@@ -349,8 +349,104 @@ pub fn Hub::create_texture(
   let id = self.backend.create_texture(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
   }
-  self.textures[id.raw()] = { descriptor, destroyed: false, }
+  self.textures[id.raw()] = {
+    descriptor,
+    destroyed: false,
+    surface_owned: false,
+  }
   id
+}
+
+///|
+/// Register a texture identity that a host surface already owns. The backend
+/// adopts the same id, so views, bind groups and command validation agree on
+/// one identity without creating a second native texture. Acquiring the same
+/// frame again is a no-op.
+pub fn Hub::adopt_surface_texture(
+  self : Hub,
+  id : @types.TextureId,
+  descriptor : @types.TextureDescriptor,
+) -> @types.TextureDescriptor raise Refused {
+  self.ensure_alive()
+  match self.textures.get(id.raw()) {
+    Some(state) if state.surface_owned => state.descriptor
+    Some(_) =>
+      raise invalid(
+        @types.InvalidResource,
+        "surface.frame",
+        "a newly acquired frame",
+        id.raw().to_string(),
+      )
+    None => {
+      validate_texture_descriptor(descriptor, self.limits, self.features)
+      self.backend.adopt_texture(id, descriptor) catch {
+        error => raise self.report(Refused::from_hal(error))
+      }
+      self.textures[id.raw()] = {
+        descriptor,
+        destroyed: false,
+        surface_owned: true,
+      }
+      descriptor
+    }
+  }
+}
+
+///|
+/// Forget every frame owned by a surface that is being unconfigured.
+pub fn Hub::release_surface_textures(self : Hub) -> Unit {
+  let ids : Array[UInt64] = []
+  for key, state in self.textures {
+    if state.surface_owned {
+      ids.push(key)
+    }
+  }
+  for id in ids {
+    self.textures.remove(id)
+    self.backend.destroy_texture(@types.TextureId::from_raw(id))
+  }
+}
+
+///|
+/// Validate that a frame is the live surface texture before presentation.
+pub fn Hub::present_surface_texture(
+  self : Hub,
+  id : @types.TextureId,
+) -> Unit raise Refused {
+  self.ensure_alive()
+  match self.textures.get(id.raw()) {
+    Some(state) =>
+      if state.surface_owned && !state.destroyed {
+        ()
+      } else {
+        raise invalid(
+          @types.InvalidResource,
+          "texture",
+          "the acquired surface frame",
+          id.raw().to_string(),
+        )
+      }
+    None =>
+      raise invalid(
+        @types.InvalidResource,
+        "texture",
+        "the acquired surface frame",
+        id.raw().to_string(),
+      )
+  }
+}
+
+///|
+/// Forget the validation state of a frame the surface has taken back.
+pub fn Hub::retire_surface_texture(self : Hub, id : @types.TextureId) -> Unit {
+  match self.textures.get(id.raw()) {
+    Some(state) =>
+      if state.surface_owned {
+        self.textures.remove(id.raw())
+        self.backend.destroy_texture(id)
+      }
+    None => ()
+  }
 }
 
 ///|
@@ -469,7 +565,7 @@ pub fn Hub::create_shader_module(
       )
     }
   }
-  let id = self.backend.create_shader_module(descriptor) catch {
+  let id = self.backend.create_shader_module(descriptor, features=self.features) catch {
     error => raise self.report(Refused::from_hal(error))
   }
   self.shader_modules[id.raw()] = { descriptor, }
@@ -497,7 +593,11 @@ pub fn Hub::create_bind_group_layout(
   descriptor : @types.BindGroupLayoutDescriptor,
 ) -> @types.BindGroupLayoutId raise Refused {
   self.ensure_alive()
-  validate_bind_group_layout_descriptor(descriptor, self.limits)
+  validate_bind_group_layout_descriptor(
+    descriptor,
+    self.limits,
+    features=self.features,
+  )
   let id = self.backend.create_bind_group_layout(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
   }
@@ -552,6 +652,7 @@ pub fn Hub::create_bind_group(
     self.textures,
     self.samplers,
     self.limits,
+    features=self.features,
   )
   let id = self.backend.create_bind_group(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
@@ -566,7 +667,11 @@ pub fn Hub::create_render_pipeline(
   descriptor : @types.RenderPipelineDescriptor,
 ) -> @types.RenderPipelineId raise Refused {
   self.ensure_alive()
-  validate_render_pipeline_descriptor(descriptor, self.limits)
+  validate_render_pipeline_descriptor(
+    descriptor,
+    self.limits,
+    features=self.features,
+  )
   self.require_shader(descriptor.vertex.shader)
   match descriptor.fragment {
     Some(fragment) => self.require_shader(fragment.shader)
@@ -675,7 +780,9 @@ pub fn Hub::destroy_texture(self : Hub, id : @types.TextureId) -> Unit {
   match self.textures.get(id.raw()) {
     Some(state) => {
       state.destroyed = true
-      self.backend.destroy_texture(id)
+      if !state.surface_owned {
+        self.backend.destroy_texture(id)
+      }
     }
     None => ()
   }

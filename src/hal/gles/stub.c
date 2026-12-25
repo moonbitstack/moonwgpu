@@ -454,6 +454,13 @@ int32_t mwg_gl_buffer_copy(int64_t handle, int64_t src, int32_t src_off, int64_t
   return 1;
 }
 
+int32_t mwg_gl_finish(int64_t handle) {
+  GlContext *c = (GlContext *)(intptr_t)handle;
+  if (!c || !c->glFinish) return 0;
+  c->glFinish();
+  return 1;
+}
+
 int64_t mwg_gl_texture_create(int64_t handle, int32_t width, int32_t height) {
   GlContext *c = (GlContext *)(intptr_t)handle;
   if (!c || !c->glGenTextures) return 0;
@@ -583,6 +590,7 @@ void mwg_gl_buffer_destroy(int64_t h, int64_t b) { (void)h; (void)b; }
 int32_t mwg_gl_buffer_write(int64_t h, int64_t b, int32_t o, const uint8_t *d, int32_t s) { (void)h; (void)b; (void)o; (void)d; (void)s; return 0; }
 int32_t mwg_gl_buffer_read(int64_t h, int64_t b, int32_t o, int32_t s, uint8_t *d) { (void)h; (void)b; (void)o; (void)s; (void)d; return 0; }
 int32_t mwg_gl_buffer_copy(int64_t h, int64_t s, int32_t so, int64_t d, int32_t doff, int32_t sz) { (void)h; (void)s; (void)so; (void)d; (void)doff; (void)sz; return 0; }
+int32_t mwg_gl_finish(int64_t h) { (void)h; return 0; }
 int64_t mwg_gl_texture_create(int64_t h, int32_t w, int32_t ht) { (void)h; (void)w; (void)ht; return 0; }
 void mwg_gl_texture_destroy(int64_t h, int64_t t) { (void)h; (void)t; }
 int32_t mwg_gl_texture_write(int64_t h, int64_t t, int32_t x, int32_t y, int32_t w, int32_t ht, const uint8_t *s) { (void)h; (void)t; (void)x; (void)y; (void)w; (void)ht; (void)s; return 0; }

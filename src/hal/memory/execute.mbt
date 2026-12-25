@@ -57,7 +57,7 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         }
       }
       ClearTexture(clear) => {
-        let record = match slot_get(self.textures, clear.texture.raw()) {
+        let record = match self.texture_record(clear.texture.raw()) {
           Some(record) => record
           None => raise @hal.HalError::missing("texture \{clear.texture.raw()}")
         }
@@ -85,7 +85,7 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
             raise @hal.HalError::missing("buffer \{copy.source.buffer.raw()}")
         }
         let destination = match
-          slot_get(self.textures, copy.destination.texture.raw()) {
+          self.texture_record(copy.destination.texture.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing(
@@ -129,7 +129,7 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         }
       }
       CopyTextureToBuffer(copy) => {
-        let source = match slot_get(self.textures, copy.source.texture.raw()) {
+        let source = match self.texture_record(copy.source.texture.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing("texture \{copy.source.texture.raw()}")
@@ -179,13 +179,13 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
         }
       }
       CopyTextureToTexture(copy) => {
-        let source = match slot_get(self.textures, copy.source.texture.raw()) {
+        let source = match self.texture_record(copy.source.texture.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing("texture \{copy.source.texture.raw()}")
         }
         let destination = match
-          slot_get(self.textures, copy.destination.texture.raw()) {
+          self.texture_record(copy.destination.texture.raw()) {
           Some(record) => record
           None =>
             raise @hal.HalError::missing(
@@ -239,4 +239,9 @@ pub impl @hal.Hal for Backend with fn submit(self, commands) -> Unit raise @hal.
     }
   }
   self.submitted.push(commands.copy())
+}
+
+///|
+pub impl @hal.Hal for Backend with fn wait(_self) -> Unit raise @hal.HalError {
+  ()
 }

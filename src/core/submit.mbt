@@ -25,8 +25,13 @@ fn Hub::validate_colour_attachment(
   }
   let texture = self.texture(view.texture)
   let info = view.format.info()
+  let renderable = info.render_attachment ||
+    (
+      view.format == @types.TextureFormat::Rg11b10ufloat &&
+      self.features.contains(@types.Rg11b10ufloatRenderable)
+    )
   require(
-    info.render_attachment,
+    renderable,
     @types.InvalidPassDescriptor,
     "\{at}.view",
     "a renderable format",
@@ -422,6 +427,14 @@ fn Hub::validate_render_pass(
           1,
           arguments.instance_count,
         )
+        require(
+          arguments.first_instance == 0 ||
+          self.features.contains(@types.IndirectFirstInstance),
+          @types.MissingFeature,
+          "draw.firstInstance",
+          "indirect-first-instance",
+          "feature disabled",
+        )
       }
       DrawIndexed(arguments) => {
         require(
@@ -444,6 +457,14 @@ fn Hub::validate_render_pass(
           "drawIndexed.instanceCount",
           1,
           arguments.instance_count,
+        )
+        require(
+          arguments.first_instance == 0 ||
+          self.features.contains(@types.IndirectFirstInstance),
+          @types.MissingFeature,
+          "drawIndexed.firstInstance",
+          "indirect-first-instance",
+          "feature disabled",
         )
       }
       SetViewport(viewport) => {
@@ -786,6 +807,15 @@ pub fn Hub::submit(
     }
   }
   self.backend.submit(commands) catch {
+    error => raise self.report(Refused::from_hal(error))
+  }
+}
+
+///|
+/// Wait for every submission the device has made so far.
+pub fn Hub::wait(self : Hub) -> Unit raise Refused {
+  self.ensure_alive()
+  self.backend.wait() catch {
     error => raise self.report(Refused::from_hal(error))
   }
 }

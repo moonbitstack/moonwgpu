@@ -53,7 +53,7 @@
   <main class="sheet" id="main">
     <section class="mass pagehead reveal">
       <div>
-        <span class="micro">v0.2.0 · 13 packages · 708 declarations</span>
+        <span class="micro">v0.2.0 · 13 packages · 753 declarations</span>
         <h1 data-en="The whole public face, carved once" data-zh="公开接口，一次凿定">The whole public face, carved once</h1>
         <p data-en="Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase." data-zh="由各子包的 pkg.generated.mbti 与声明旁的文档注释生成，页面与源码因此不会各说一套。可在下方按名称、类型或短语筛选。">Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase.</p>
       </div>
@@ -68,12 +68,12 @@
         <span class="rail-title" data-en="Packages" data-zh="子包目录">Packages</span>
         <a href="#pkg-root"><b>01</b><span>moonwgpu</span><small>205</small></a>
           <a href="#pkg-bindings-js"><b>02</b><span>bindings/js</span><small>0</small></a>
-          <a href="#pkg-core"><b>03</b><span>core</span><small>93</small></a>
+          <a href="#pkg-core"><b>03</b><span>core</span><small>98</small></a>
           <a href="#pkg-hal"><b>04</b><span>hal</span><small>11</small></a>
           <a href="#pkg-hal-dx12"><b>05</b><span>hal/dx12</span><small>1</small></a>
           <a href="#pkg-hal-gles"><b>06</b><span>hal/gles</span><small>16</small></a>
           <a href="#pkg-hal-memory"><b>07</b><span>hal/memory</span><small>11</small></a>
-          <a href="#pkg-hal-metal"><b>08</b><span>hal/metal</span><small>1</small></a>
+          <a href="#pkg-hal-metal"><b>08</b><span>hal/metal</span><small>41</small></a>
           <a href="#pkg-hal-vulkan"><b>09</b><span>hal/vulkan</span><small>21</small></a>
           <a href="#pkg-laws"><b>10</b><span>laws</span><small>4</small></a>
           <a href="#pkg-shaders"><b>11</b><span>shaders</span><small>5</small></a>
@@ -688,8 +688,8 @@
           <p class="decl-doc">The queue's label.</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn Queue::on_submitted_work_done(Self) -&gt; Unit</pre>
-          <p class="decl-doc">Wait until everything submitted so far has finished. The specification returns a promise here because a real device works later. The device timeline of this library runs in the caller's thread, so every submission is already complete when `submit` returns, and this call only reports that. https://www.w3.org/TR/webgpu/#dom-gpuqueue-onsubmittedworkdone</p>
+          <pre class="decl-sig" data-nocheck>pub fn Queue::on_submitted_work_done(Self) -&gt; Unit raise @core.Refused</pre>
+          <p class="decl-doc">Wait until everything submitted so far has finished. The specification returns a promise here because a real device works later. This library keeps that wait explicit: synchronous backends return at once and asynchronous backends block until their submitted work has completed. https://www.w3.org/TR/webgpu/#dom-gpuqueue-onsubmittedworkdone</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Queue::submit(Self, command_buffers~ : Array[CommandBuffer]) -&gt; Unit raise @core.Refused</pre>
@@ -1050,7 +1050,7 @@
         <header class="pkg-head">
           <span class="pkg-index">03</span>
           <h2>moonbitstack/moonwgpu/core</h2>
-          <span class="micro micro--bare">93 items</span>
+          <span class="micro micro--bare">98 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub const COPY_BYTES_PER_ROW_ALIGNMENT : Int32 = 256</pre>
@@ -1092,11 +1092,11 @@
           <p class="decl-doc">The bit names of `GPUTextureUsage`, for the `got` field of a refusal.</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn validate_bind_group_descriptor(@types.BindGroupDescriptor, BindGroupLayoutState, Map[UInt64, BufferState], Map[UInt64, ViewState], Map[UInt64, TextureState], Map[UInt64, SamplerState], @types.Limits) -&gt; Unit raise Refused</pre>
+          <pre class="decl-sig" data-nocheck>pub fn validate_bind_group_descriptor(@types.BindGroupDescriptor, BindGroupLayoutState, Map[UInt64, BufferState], Map[UInt64, ViewState], Map[UInt64, TextureState], Map[UInt64, SamplerState], @types.Limits, features? : @types.Features) -&gt; Unit raise Refused</pre>
           <p class="decl-doc">The rules a bind group must satisfy against its layout. https://www.w3.org/TR/webgpu/#bind-group-creation</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn validate_bind_group_layout_descriptor(@types.BindGroupLayoutDescriptor, @types.Limits) -&gt; Unit raise Refused</pre>
+          <pre class="decl-sig" data-nocheck>pub fn validate_bind_group_layout_descriptor(@types.BindGroupLayoutDescriptor, @types.Limits, features? : @types.Features) -&gt; Unit raise Refused</pre>
           <p class="decl-doc">The rules a whole bind group layout must satisfy.</p>
         </div>
         <div class="decl">
@@ -1124,7 +1124,7 @@
           <p class="decl-doc">The rules a pipeline layout must satisfy.</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn validate_render_pipeline_descriptor(@types.RenderPipelineDescriptor, @types.Limits) -&gt; Unit raise Refused</pre>
+          <pre class="decl-sig" data-nocheck>pub fn validate_render_pipeline_descriptor(@types.RenderPipelineDescriptor, @types.Limits, features? : @types.Features) -&gt; Unit raise Refused</pre>
           <p class="decl-doc">The rules a `GPURenderPipelineDescriptor` must satisfy. A pipeline whose shaders were compiled would also be checked against what the entry points declare. That needs a WGSL front end; this layer checks everything the descriptor itself decides, which is where most of the specification's rules live. https://www.w3.org/TR/webgpu/#dom-gpudevice-createrenderpipeline</p>
         </div>
         <div class="decl">
@@ -1260,6 +1260,10 @@
           <p class="decl-doc">The device state: every resource it has made, the limits it was created with, and the one place that talks to the backend. The specification keeps this in the device object; a MoonBit struct with a trait object in it does the same job, and lets `Instance` and `Device` be thin handles a caller can copy freely.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Hub::adopt_surface_texture(Self, @types.TextureId, @types.TextureDescriptor) -&gt; @types.TextureDescriptor raise Refused</pre>
+          <p class="decl-doc">Register a texture identity that a host surface already owns. The backend adopts the same id, so views, bind groups and command validation agree on one identity without creating a second native texture. Acquiring the same frame again is a no-op.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::backend_name(Self) -&gt; String</pre>
           <p class="decl-doc">The backend this hub drives, for the odd caller that needs to name it.</p>
         </div>
@@ -1373,6 +1377,10 @@
           <p class="decl-doc">Pop the innermost scope, handing back what it collected. https://www.w3.org/TR/webgpu/#dom-gpudevice-poperrorscope</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Hub::present_surface_texture(Self, @types.TextureId) -&gt; Unit raise Refused</pre>
+          <p class="decl-doc">Validate that a frame is the live surface texture before presentation.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::push_error_scope(Self, @types.ErrorFilter) -&gt; Unit</pre>
           <p class="decl-doc">Push an error scope. Errors the device generates itself - an allocation the host could not make, or a backend that fails - are collected here; errors about the caller's descriptors are raised instead, because this library runs the device timeline in the caller's thread and a raised error carries the same information at the same point. https://www.w3.org/TR/webgpu/#dom-gpudevice-pusherrorscope</p>
         </div>
@@ -1381,12 +1389,20 @@
           <p class="decl-doc">Read back `size` bytes at `offset`. The caller has checked that the buffer is mapped for reading; this is the native form of `getMappedRange`.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Hub::release_surface_textures(Self) -&gt; Unit</pre>
+          <p class="decl-doc">Forget every frame owned by a surface that is being unconfigured.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::render_pipeline_layout(Self, @types.RenderPipelineId) -&gt; @types.PipelineLayoutId? raise Refused</pre>
           <p class="decl-doc">The explicit layout a render pipeline was built with, if it had one.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::report(Self, Refused) -&gt; Refused</pre>
           <p class="decl-doc">Record an error in the innermost scope that accepts its filter; an error no scope asked for is the device's own and is kept for `uncapturederror`. A caller in MoonBit gets a refusal where it was raised, so this is only called where the specification's error model has to be honoured instead: by the device for an error a host reported, and by a binding that has to turn a raised refusal into one `popErrorScope` can return.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Hub::retire_surface_texture(Self, @types.TextureId) -&gt; Unit</pre>
+          <p class="decl-doc">Forget the validation state of a frame the surface has taken back.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::set_handler(Self, ((Refused) -&gt; Unit)?) -&gt; Unit</pre>
@@ -1407,6 +1423,10 @@
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::unmap_write(Self, @types.BufferId, Int32, Bytes) -&gt; Unit raise Refused</pre>
           <p class="decl-doc">Write back what a write mapping was given, when the mapping is dropped. This is not `write_buffer`: a buffer mapped for writing carries `MAP_WRITE` and may carry nothing else, so asking for `COPY_DST` here would refuse the only write the buffer was ever meant to take. The range was checked when the mapping was taken; this checks it again against the same buffer, since the mapping outlives any amount of caller code.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Hub::wait(Self) -&gt; Unit raise Refused</pre>
+          <p class="decl-doc">Wait for every submission the device has made so far.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::write_buffer(Self, @types.BufferId, Int32, Bytes) -&gt; Unit raise Refused</pre>
@@ -1440,6 +1460,7 @@
           <pre class="decl-sig" data-nocheck>pub struct TextureState {
   descriptor : @types.TextureDescriptor
   mut destroyed : Bool
+  surface_owned : Bool
 }</pre>
           <p class="decl-doc">The state of one texture.</p>
         </div>
@@ -1531,10 +1552,11 @@
   fn write_buffer(Self, @types.BufferId, Int32, Bytes) -&gt; Unit raise HalError
   fn read_buffer(Self, @types.BufferId, Int32, Int32) -&gt; Bytes raise HalError
   fn create_texture(Self, @types.TextureDescriptor) -&gt; @types.TextureId raise HalError
+  fn adopt_texture(Self, @types.TextureId, @types.TextureDescriptor) -&gt; Unit raise HalError
   fn destroy_texture(Self, @types.TextureId) -&gt; Unit
   fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -&gt; @types.TextureViewId raise HalError
   fn create_sampler(Self, @types.SamplerDescriptor) -&gt; @types.SamplerId raise HalError
-  fn create_shader_module(Self, @types.ShaderModuleDescriptor) -&gt; @types.ShaderModuleId raise HalError
+  fn create_shader_module(Self, @types.ShaderModuleDescriptor, features? : @types.Features) -&gt; @types.ShaderModuleId raise HalError
   fn compilation_info(Self, @types.ShaderModuleId) -&gt; Array[@types.CompilationMessage]
   fn create_bind_group_layout(Self, @types.BindGroupLayoutDescriptor) -&gt; @types.BindGroupLayoutId raise HalError
   fn create_bind_group(Self, @types.BindGroupDescriptor) -&gt; @types.BindGroupId raise HalError
@@ -1545,6 +1567,7 @@
   fn create_external_texture(Self, @types.ExternalTextureDescriptor) -&gt; @types.ExternalTextureId raise HalError
   fn destroy_external_texture(Self, @types.ExternalTextureId) -&gt; Unit
   fn submit(Self, Array[@types.Command]) -&gt; Unit raise HalError
+  fn wait(Self) -&gt; Unit raise HalError
   fn read_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32) -&gt; Bytes raise HalError
   fn write_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32, Bytes) -&gt; Unit raise HalError
 }</pre>
@@ -1685,6 +1708,7 @@
   features : @types.Features
   buffers : @seq.SlotMap[BufferRecord]
   textures : @seq.SlotMap[TextureRecord]
+  surface_textures : Map[UInt64, TextureRecord]
   views : @seq.SlotMap[@types.TextureViewDescriptor]
   samplers : @seq.SlotMap[@types.SamplerDescriptor]
   shader_modules : @seq.SlotMap[ShaderModuleRecord]
@@ -1757,11 +1781,265 @@
         <header class="pkg-head">
           <span class="pkg-index">08</span>
           <h2>moonbitstack/moonwgpu/hal/metal</h2>
-          <span class="micro micro--bare">1 items</span>
+          <span class="micro micro--bare">41 items</span>
         </header>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn open() -&gt; @hal.Unbound</pre>
-          <p class="decl-doc">The Metal backend, as a name. The package exists so that the backend has its own place in the tree and its own dependency edge: nothing above `hal` may name it, and it may not name anything above `hal`. What it does not have yet is a surface: until the C stub exists, `open` returns a backend that refuses every call with the reason below.</p>
+          <pre class="decl-sig" data-nocheck>pub fn open() -&gt; Backend</pre>
+          <p class="decl-doc">Open Metal. A machine without a Metal device gets an object that reports why it cannot work and refuses every call.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct Backend {
+  mut device : Int64
+  mut queue : Int64
+  reason : String
+  caps : DeviceCaps
+  buffers : Map[UInt64, BufferRecord]
+  textures : Map[UInt64, TextureRecord]
+  views : Map[UInt64, ViewRecord]
+  shaders : Map[UInt64, ShaderRecord]
+  bind_group_layouts : Map[UInt64, @types.BindGroupLayoutDescriptor]
+  bind_groups : Map[UInt64, @types.BindGroupDescriptor]
+  pipeline_layouts : Map[UInt64, @types.PipelineLayoutDescriptor]
+  compute_pipelines : Map[UInt64, ComputePipelineRecord]
+  render_pipelines : Map[UInt64, RenderPipelineRecord]
+  samplers : Map[UInt64, SamplerRecord]
+  query_sets : Map[UInt64, QuerySetRecord]
+  external_textures : Map[UInt64, ExternalTextureRecord]
+  pending_surface_textures : Map[UInt64, Int64]
+  msl_library_cache : Map[String, Int64]
+  compute_pipeline_cache : Map[String, Int64]
+  render_pipeline_cache : Map[String, Int64]
+  mut library_cache_hits : Int64
+  mut pipeline_cache_hits : Int64
+  mut next_id : UInt64
+}</pre>
+          <p class="decl-doc">The Metal backend. The device and command queue stay in the bridge; this record holds only the metadata the WebGPU layer needs.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::adopt_metal_layer(Self, layer_handle~ : Int64, width~ : Int32, height~ : Int32, scale? : Double, maximum_drawable_count? : Int32, label? : String) -&gt; MetalSurface raise @hal.HalError</pre>
+          <p class="decl-doc">Adopt an existing `CAMetalLayer*` pointer owned by a macOS/iOS host view.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::available(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Whether Metal is ready to execute work.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::buffer_bytes(Self, @types.BufferId) -&gt; Array[Byte] raise @hal.HalError</pre>
+          <p class="decl-doc">Read back the whole contents of a buffer, matching the helper on the Vulkan and GLES backends.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::capabilities(Self) -&gt; DeviceCaps</pre>
+          <p class="decl-doc">The hardware capabilities probed from this Metal device.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::close(Self) -&gt; Unit</pre>
+          <p class="decl-doc">Release every resource and the command queue.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::completed_submissions(Self) -&gt; Int64</pre>
+          <p class="decl-doc">Highest monotonically increasing submission sequence completed on the GPU.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::create_layer_surface(Self, width~ : Int32, height~ : Int32, scale? : Double, maximum_drawable_count? : Int32, label? : String) -&gt; MetalSurface raise @hal.HalError</pre>
+          <p class="decl-doc">Create a standalone headless `CAMetalLayer` surface attached to this Metal device. Works without an AppKit/UIKit window loop.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::create_window_surface(Self, width~ : Int32, height~ : Int32, title? : String, maximum_drawable_count? : Int32) -&gt; MetalSurface raise @hal.HalError</pre>
+          <p class="decl-doc">Create a native macOS `NSWindow`/`NSView` (or iOS `UIView`) hosting a `CAMetalLayer` attached to this Metal device.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::device_name(Self) -&gt; String</pre>
+          <p class="decl-doc">The name of the physical Metal device, or `""` when none is open.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::heap_allocations(Self) -&gt; Int64</pre>
+          <p class="decl-doc">Number of buffers suballocated from the queue's shared `MTLHeap` pool.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::library_cache_hits(Self) -&gt; Int64</pre>
+          <p class="decl-doc">Number of `MTLLibrary` compilations served from the MSL compilation cache.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::metal4_capabilities(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Probe Metal 4 runtime readiness on the open `MTLDevice`. Bitmask: bit 0 (`1`) = `MTL4CommandQueue`, bit 1 (`2`) = `MTL4CommandAllocator`, bit 2 (`4`) = `MTL4CommandBuffer`, bit 3 (`8`) = `MTL4Compiler`, bit 4 (`16`) = `MTL4ArgumentTable`. Returns `0` when Metal 4 is unavailable.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::pending_submissions(Self) -&gt; Int64</pre>
+          <p class="decl-doc">Number of command buffers currently in flight on this Metal queue.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::pipeline_cache_hits(Self) -&gt; Int64</pre>
+          <p class="decl-doc">Number of compute/render pipeline creations served from the pipeline cache.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::reason(Self) -&gt; String</pre>
+          <p class="decl-doc">Why Metal is unavailable, or `""` when it is.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::residency_set_active(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Whether an `MTLResidencySet` is active and bound to this command queue.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::staging_reuses(Self) -&gt; Int64</pre>
+          <p class="decl-doc">Number of times the reusable blit staging buffer avoided a new allocation.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::submissions(Self) -&gt; Int64</pre>
+          <p class="decl-doc">Total number of command buffers committed to this Metal queue.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Backend::texture_bytes(Self, @types.TextureId) -&gt; Array[Byte] raise @hal.HalError</pre>
+          <p class="decl-doc">Read back mip 0 of a texture packed row by row, matching the helper on the Vulkan and GLES backends.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @hal.Hal for Backend</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct BufferRecord {
+  handle : Int64
+  descriptor : @types.BufferDescriptor
+  mut destroyed : Bool
+}</pre>
+          <p class="decl-doc">A Metal buffer and the handle the bridge holds for it.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct ComputePipelineRecord {
+  handle : Int64
+  workgroup_size : Array[Int32]
+  // private fields
+}</pre>
+          <p class="decl-doc">A compute pipeline and the threadgroup size reflected from its entry point.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct DeviceCaps {
+  supports_bc : Bool
+  supports_apple2 : Bool
+  supports_apple3 : Bool
+  supports_apple6 : Bool
+  supports_mac2 : Bool
+  supports_f32_filtering : Bool
+  supports_timestamp_stage : Bool
+  supports_timestamp_draw : Bool
+  supports_timestamp_dispatch : Bool
+  has_unified_memory : Bool
+  max_buffer_length : Int64
+  max_threads_per_threadgroup : Int64
+  recommended_max_working_set : Int64
+  supports_metal3 : Bool
+  supports_metal4 : Bool
+  supports_residency_sets : Bool
+}</pre>
+          <p class="decl-doc">Capabilities probed directly from the open `MTLDevice`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct ExternalTextureRecord {
+  handle : Int64
+  descriptor : @types.ExternalTextureDescriptor
+  mut destroyed : Bool
+}</pre>
+          <p class="decl-doc">An imported external texture backed by a Metal texture holding the decoded host frame pixels.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct MetalSurface {
+  backend : Backend
+  mut handle : Int64
+  name : String
+  mut width : Int32
+  mut height : Int32
+  mut scale : Double
+  mut configured : Bool
+  mut configured_pixel_width : Int32
+  mut configured_pixel_height : Int32
+  mut visible : Bool
+  mut open : Bool
+  maximum_drawable_count : Int32
+  mut current_texture_id : UInt64
+  mut current_drawable : Int64
+  mut current_suboptimal : Bool
+}</pre>
+          <p class="decl-doc">A Metal presentation surface backed by a `CAMetalLayer`. The layer can be created headless (`create_layer_surface`), hosted inside a native macOS/iOS window (`create_window_surface`), or adopted from an existing AppKit/UIKit host (`adopt_metal_layer`).</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn MetalSurface::close(Self) -&gt; Unit</pre>
+          <p class="decl-doc">Release the `CAMetalLayer`, any unpresented drawable, and any owned window.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn MetalSurface::is_open(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Whether the surface (and any host window) is still open.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn MetalSurface::maximum_drawable_count(Self) -&gt; Int32</pre>
+          <p class="decl-doc">The `CAMetalLayer.maximumDrawableCount` configured on this surface (2 or 3).</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn MetalSurface::poll_events(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Pump native window events non-blockingly and refresh size/visibility state. Returns `true` while the window remains open.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn MetalSurface::resize(Self, width~ : Int32, height~ : Int32, scale? : Double) -&gt; Unit</pre>
+          <p class="decl-doc">Resize the surface to a new logical size (and optional backing scale).</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn MetalSurface::scale(Self) -&gt; Double</pre>
+          <p class="decl-doc">The backing scale factor (`contentsScale` / `backingScaleFactor`).</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn MetalSurface::set_visible(Self, Bool) -&gt; Unit</pre>
+          <p class="decl-doc">Update the surface's visibility state (e.g. when a host window is minimized or occluded). Acquiring while invisible fails immediately instead of blocking on `nextDrawable`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @hal.Surface for MetalSurface</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct QuerySetRecord {
+  handle : Int64
+  descriptor : @types.QuerySetDescriptor
+  mut destroyed : Bool
+}</pre>
+          <p class="decl-doc">A Metal query set backed by either an occlusion visibility buffer or a timestamp `MTLCounterSampleBuffer`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct RenderPipelineRecord {
+  handle : Int64
+  bias_constant : Int32
+  bias_slope : Double
+  bias_clamp : Double
+  // private fields
+}</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct SamplerRecord {
+  handle : Int64
+  descriptor : @types.SamplerDescriptor
+}</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct ShaderRecord {
+  shader : @moonnaga.Module?
+  info : @valid.ModuleInfo?
+  libraries : Map[String, Int64]
+  entry_names : Map[String, String]
+  workgroup_sizes : Map[String, Array[Int32]]
+  messages : Array[@types.CompilationMessage]
+}</pre>
+          <p class="decl-doc">A shader module translated to MSL and compiled into one or more cached Metal libraries keyed by binding plan and override values.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct TextureRecord {
+  handle : Int64
+  descriptor : @types.TextureDescriptor
+  storage_mode : UInt64
+  mut destroyed : Bool
+}</pre>
+          <p class="decl-doc">A Metal texture and the descriptor that produced it.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct ViewRecord {
+  handle : Int64
+  texture : UInt64
+  descriptor : @types.TextureViewDescriptor
+}</pre>
+          <p class="decl-doc">A view of a Metal texture.</p>
         </div>
       </section>
       <section class="pkg" id="pkg-hal-vulkan" data-pkg="moonbitstack/moonwgpu/hal/vulkan">
