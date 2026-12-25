@@ -794,6 +794,39 @@ static ObjectiveCObject find_timestamp_counter_set(ObjectiveCObject device) {
   return NULL;
 }
 
+int32_t mwg_mtl_probe_metal4(int64_t device_handle);
+
+static ObjectiveCObject create_residency_set(
+  ObjectiveCObject device,
+  NSUInteger initial_capacity
+) {
+  ObjectiveCObject rs_desc_cls = g_object_class("MTLResidencySetDescriptor");
+  if (
+    !rs_desc_cls ||
+    !device_responds(device, "newResidencySetWithDescriptor:error:")
+  ) {
+    return NULL;
+  }
+  ObjectiveCObject rsd = msg0(msg0(rs_desc_cls, "alloc"), "init");
+  if (!rsd) return NULL;
+  ((MsgSendVoidU0)g_msg_send)(rsd, sel("setInitialCapacity:"), initial_capacity);
+  ObjectiveCObject err = NULL;
+  typedef ObjectiveCObject (*MsgSendCreateWithError)(
+    ObjectiveCObject,
+    Selector,
+    ObjectiveCObject,
+    ObjectiveCObject *
+  );
+  ObjectiveCObject rs = ((MsgSendCreateWithError)g_msg_send)(
+    device,
+    sel("newResidencySetWithDescriptor:error:"),
+    rsd,
+    &err
+  );
+  msg_void0(rsd, "release");
+  return rs;
+}
+
 int32_t mwg_mtl_device_caps(int64_t device_handle, int64_t *out_caps) {
   if (!device_handle || !out_caps || !mtl_init()) return 0;
   for (int i = 0; i < 16; i++) out_caps[i] = 0;
@@ -871,11 +904,22 @@ int32_t mwg_mtl_device_caps(int64_t device_handle, int64_t *out_caps) {
     );
   }
   out_caps[13] = device_supports_family(device, 5001L) ? 1 : 0; /* Metal3 */
-  out_caps[14] = device_responds(device, "newMTL4CommandQueue") ? 1 : 0;
-  out_caps[15] = device_responds(
-    device,
-    "newResidencySetWithDescriptor:error:"
-  ) ? 1 : 0;
+  out_caps[14] = (mwg_mtl_probe_metal4(device_handle) == 31) ? 1 : 0;
+  AutoreleasePoolToken rs_pool = g_pool_push();
+  ObjectiveCObject probe_rs = create_residency_set(device, 64UL);
+  int rs_ok = 0;
+  if (probe_rs) {
+    ObjectiveCObject probe_q = msg0(device, "newCommandQueue");
+    if (probe_q) {
+      if (device_responds(probe_q, "addResidencySet:")) {
+        rs_ok = 1;
+      }
+      msg_void0(probe_q, "release");
+    }
+    msg_void0(probe_rs, "release");
+  }
+  g_pool_pop(rs_pool);
+  out_caps[15] = rs_ok ? 1 : 0;
   return 1;
 }
 
@@ -921,37 +965,18 @@ int64_t mwg_mtl_queue_create(int64_t device_handle) {
       msg_void0(hd, "release");
     }
   }
-  ObjectiveCObject rs_desc_cls = g_object_class("MTLResidencySetDescriptor");
-  if (
-    rs_desc_cls &&
-    device_responds(device, "newResidencySetWithDescriptor:error:")
-  ) {
-    ObjectiveCObject rsd = msg0(msg0(rs_desc_cls, "alloc"), "init");
-    if (rsd) {
-      ((MsgSendVoidU0)g_msg_send)(rsd, sel("setInitialCapacity:"), 64UL);
-      ObjectiveCObject err = NULL;
-      typedef ObjectiveCObject (*MsgSendCreateWithError)(
-        ObjectiveCObject,
-        Selector,
-        ObjectiveCObject,
-        ObjectiveCObject *
-      );
-      ObjectiveCObject rs = ((MsgSendCreateWithError)g_msg_send)(
-        device,
-        sel("newResidencySetWithDescriptor:error:"),
-        rsd,
-        &err
-      );
-      msg_void0(rsd, "release");
-      if (rs) {
-        if (record->heap) {
-          ((MsgSendVoid1)g_msg_send)(rs, sel("addAllocation:"), record->heap);
-        }
-        msg_void0(rs, "commit");
-        msg_void0(rs, "requestResidency");
-        ((MsgSendVoid1)g_msg_send)(queue, sel("addResidencySet:"), rs);
-        record->residency_set = rs;
+  ObjectiveCObject rs = create_residency_set(device, 64UL);
+  if (rs) {
+    if (device_responds(queue, "addResidencySet:")) {
+      if (record->heap) {
+        ((MsgSendVoid1)g_msg_send)(rs, sel("addAllocation:"), record->heap);
       }
+      msg_void0(rs, "commit");
+      msg_void0(rs, "requestResidency");
+      ((MsgSendVoid1)g_msg_send)(queue, sel("addResidencySet:"), rs);
+      record->residency_set = rs;
+    } else {
+      msg_void0(rs, "release");
     }
   }
   g_pool_pop(pool);
@@ -1172,14 +1197,21 @@ int32_t mwg_mtl_queue_stats(int64_t queue_handle, int64_t *out_stats) {
 int32_t mwg_mtl_probe_metal4(int64_t device_handle) {
   if (!device_handle || !mtl_init()) return 0;
   ObjectiveCObject device = (ObjectiveCObject)(intptr_t)device_handle;
-  if (!device_responds(device, "newMTL4CommandQueue")) return 0;
+  if (
+    !device_supports_family(device, 5002L) ||
+    !device_responds(device, "newMTL4CommandQueue")
+  ) {
+    return 0;
+  }
   int32_t mask = 0;
   AutoreleasePoolToken pool = g_pool_push();
   ObjectiveCObject m4q = msg0(device, "newMTL4CommandQueue");
-  if (m4q) {
-    mask |= 1;
-    msg_void0(m4q, "release");
+  if (!m4q) {
+    g_pool_pop(pool);
+    return 0;
   }
+  mask |= 1;
+  msg_void0(m4q, "release");
   if (device_responds(device, "newCommandAllocator")) {
     ObjectiveCObject alloc = msg0(device, "newCommandAllocator");
     if (alloc) {
