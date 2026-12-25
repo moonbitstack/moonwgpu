@@ -14,7 +14,7 @@
 
 ///|
 #cfg(any(target="native", target="wasm"))
-async fn main raise {
+async fn main {
   let metal = @metal.open()
   if metal.available() {
     let bmp = render(metal, "metal (\{metal.device_name()})")
@@ -31,7 +31,9 @@ async fn main raise {
   }
   let gles = @gles.open()
   if gles.available() {
-    println("gles:    available, but this backend does not execute render pipelines")
+    println(
+      "gles:    available, but this backend does not execute render pipelines",
+    )
     gles.close()
   } else {
     println(
@@ -68,7 +70,9 @@ fn render(backend : &@hal.Hal, label : String) -> Bytes raise {
       usage=@types.BufferUsages::vertex() | @types.BufferUsages::copy_dst(),
     ),
   )
-  device.queue().write_buffer(
+  device
+  .queue()
+  .write_buffer(
     buffer=vertices,
     offset=0,
     data=floats([-0.6, -0.6, 0.6, -0.6, -0.6, 0.6]),
@@ -186,14 +190,14 @@ fn floats(values : Array[Float]) -> Bytes {
 
 ///|
 #cfg(any(target="native", target="wasm"))
-fn le16(out : Array[Byte], value : Int) -> Unit {
+fn le16(out : Array[Byte], value : Int32) -> Unit {
   out.push((value & 0xff).to_byte())
   out.push(((value >> 8) & 0xff).to_byte())
 }
 
 ///|
 #cfg(any(target="native", target="wasm"))
-fn le32(out : Array[Byte], value : Int) -> Unit {
+fn le32(out : Array[Byte], value : Int32) -> Unit {
   out.push((value & 0xff).to_byte())
   out.push(((value >> 8) & 0xff).to_byte())
   out.push(((value >> 16) & 0xff).to_byte())

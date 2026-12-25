@@ -6,7 +6,7 @@ pkgtype(kind: "executable")
 import {
   "moonbitstack/moonwgpu",
   "moonbitstack/moonwgpu/types",
-  "moonbitstack/moonwgpu/hal" @hal,
+  "moonbitstack/moonwgpu/hal",
   "moonbitstack/moonwgpu/hal/metal",
   "moonbitstack/moonwgpu/hal/vulkan",
   "moonbitstack/moonwgpu/hal/gles",
@@ -14,5 +14,5 @@ import {
 
 #cfg(any(target="native", target="wasm"))
 import {
-  "moonbitlang/core/async/fs" @fs,
+  "moonbitlang/core/async/fs",
 }
