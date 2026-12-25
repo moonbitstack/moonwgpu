@@ -161,10 +161,13 @@ pub(open) trait Surface {
   /// present it reports the formats it can.
   fn capabilities(Self) -> @types.SurfaceCapabilities
   ///|
-  /// The next frame to render into. `suboptimal` says the frame is usable but
-  /// no longer matches the surface, which is the cue to reconfigure.
+  /// The frame to render into. A surface holds at most one acquired frame: if
+  /// one has been acquired and not yet presented, `acquire` returns that same
+  /// frame; otherwise it acquires the next one. `suboptimal` says the frame is
+  /// usable but no longer matches the surface, which is the cue to reconfigure.
   fn acquire(Self) -> @types.SurfaceFrame raise HalError
   ///|
-  /// Hand an acquired frame back for display.
+  /// Hand the currently acquired frame back for display. Refuse an id that is
+  /// not the frame `acquire` returned.
   fn present(Self, @types.TextureId) -> Unit raise HalError
 }

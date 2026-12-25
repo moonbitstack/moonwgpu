@@ -15,13 +15,12 @@ pub struct CanvasContext {
   surface : &@hal.Surface
   mut device : Device?
   mut configuration : @types.SurfaceConfiguration?
-  mut acquired : @types.TextureId?
 }
 
 ///|
 /// A context over a host surface, unconfigured.
 pub fn CanvasContext::new(surface~ : &@hal.Surface) -> CanvasContext {
-  { surface, device: None, configuration: None, acquired: None, }
+  { surface, device: None, configuration: None, }
 }
 
 ///|
@@ -85,7 +84,6 @@ pub fn CanvasContext::configure(
   }
   self.device = Some(device)
   self.configuration = Some(configuration)
-  self.acquired = None
 }
 
 ///|
@@ -98,7 +96,6 @@ pub fn CanvasContext::unconfigure(self : CanvasContext) -> Unit {
   self.surface.unconfigure()
   self.device = None
   self.configuration = None
-  self.acquired = None
 }
 
 ///|
@@ -134,14 +131,10 @@ pub fn CanvasContext::get_current_texture(
     view_formats=configuration.view_formats,
     label=self.surface.name(),
   )
-  if self.acquired is Some(id) {
-    return { device, id, descriptor, destroyed: false, }
-  }
   let frame = self.surface.acquire() catch {
     error => raise @core.Refused::from_hal(error)
   }
-  device.hub.adopt_surface_texture(frame.texture, descriptor)
-  self.acquired = Some(frame.texture)
+  let descriptor = device.hub.adopt_surface_texture(frame.texture, descriptor)
   { device, id: frame.texture, descriptor, destroyed: false, }
 }
 
@@ -161,16 +154,6 @@ pub fn CanvasContext::present(
         "an unconfigured one",
       )
   }
-  let acquired = match self.acquired {
-    Some(id) => id
-    None =>
-      raise @core.invalid(
-        @types.InvalidResource,
-        "texture",
-        "the acquired frame",
-        "no acquired frame",
-      )
-  }
   @core.require(
     !device.destroyed(),
     @types.InvalidResource,
@@ -178,17 +161,9 @@ pub fn CanvasContext::present(
     "a live device",
     "a destroyed device",
   )
-  @core.require(
-    texture.id() == acquired,
-    @types.InvalidResource,
-    "texture",
-    "the acquired frame",
-    texture.id().raw().to_string(),
-  )
-  device.hub.present_surface_texture(acquired)
+  device.hub.present_surface_texture(texture.id())
   self.surface.present(texture.id()) catch {
     error => raise @core.Refused::from_hal(error)
   }
-  device.hub.retire_surface_texture(acquired)
-  self.acquired = None
+  device.hub.retire_surface_texture(texture.id())
 }

@@ -238,7 +238,6 @@
   surface : &amp;@hal.Surface
   mut device : Device?
   mut configuration : @types.SurfaceConfiguration?
-  mut acquired : @types.TextureId?
 }</pre>
           <p class="decl-doc">A canvas: the surface a device renders into and something else presents. `GPUCanvasContext`, with the window system factored out. The context owns no pixels and no swap chain; it holds a `@hal.Surface`, which a windowing layer implements, and turns the frames that surface hands out into ordinary `Texture` objects, so that recording into a canvas is recording into a texture and nothing more. https://www.w3.org/TR/webgpu/#canvas-context</p>
         </div>
@@ -1261,8 +1260,8 @@
           <p class="decl-doc">The device state: every resource it has made, the limits it was created with, and the one place that talks to the backend. The specification keeps this in the device object; a MoonBit struct with a trait object in it does the same job, and lets `Instance` and `Device` be thin handles a caller can copy freely.</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn Hub::adopt_surface_texture(Self, @types.TextureId, @types.TextureDescriptor) -&gt; Unit raise Refused</pre>
-          <p class="decl-doc">Register a texture identity that a host surface already owns. The backend adopts the same id, so views, bind groups and command validation agree on one identity without creating a second native texture.</p>
+          <pre class="decl-sig" data-nocheck>pub fn Hub::adopt_surface_texture(Self, @types.TextureId, @types.TextureDescriptor) -&gt; @types.TextureDescriptor raise Refused</pre>
+          <p class="decl-doc">Register a texture identity that a host surface already owns. The backend adopts the same id, so views, bind groups and command validation agree on one identity without creating a second native texture. Acquiring the same frame again is a no-op.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::backend_name(Self) -&gt; String</pre>
@@ -1956,6 +1955,7 @@
   maximum_drawable_count : Int32
   mut current_texture_id : UInt64
   mut current_drawable : Int64
+  mut current_suboptimal : Bool
 }</pre>
           <p class="decl-doc">A Metal presentation surface backed by a `CAMetalLayer`. The layer can be created headless (`create_layer_surface`), hosted inside a native macOS/iOS window (`create_window_surface`), or adopted from an existing AppKit/UIKit host (`adopt_metal_layer`).</p>
         </div>

@@ -112,6 +112,7 @@ pub struct MetalSurface {
   maximum_drawable_count : Int32
   mut current_texture_id : UInt64
   mut current_drawable : Int64
+  mut current_suboptimal : Bool
 }
 pub fn MetalSurface::close(Self) -> Unit
 pub fn MetalSurface::is_open(Self) -> Bool

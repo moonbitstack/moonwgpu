@@ -125,7 +125,7 @@ pub struct Hub {
   uncaptured : Array[Refused]
   mut handler : ((Refused) -> Unit)?
 }
-pub fn Hub::adopt_surface_texture(Self, @types.TextureId, @types.TextureDescriptor) -> Unit raise Refused
+pub fn Hub::adopt_surface_texture(Self, @types.TextureId, @types.TextureDescriptor) -> @types.TextureDescriptor raise Refused
 pub fn Hub::backend_name(Self) -> String
 pub fn Hub::bind_group_layout(Self, @types.BindGroupLayoutId) -> BindGroupLayoutState raise Refused
 pub fn Hub::buffer(Self, @types.BufferId) -> BufferState raise Refused

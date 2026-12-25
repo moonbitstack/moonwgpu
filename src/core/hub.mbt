@@ -360,31 +360,35 @@ pub fn Hub::create_texture(
 ///|
 /// Register a texture identity that a host surface already owns. The backend
 /// adopts the same id, so views, bind groups and command validation agree on
-/// one identity without creating a second native texture.
+/// one identity without creating a second native texture. Acquiring the same
+/// frame again is a no-op.
 pub fn Hub::adopt_surface_texture(
   self : Hub,
   id : @types.TextureId,
   descriptor : @types.TextureDescriptor,
-) -> Unit raise Refused {
+) -> @types.TextureDescriptor raise Refused {
   self.ensure_alive()
-  validate_texture_descriptor(descriptor, self.limits, self.features)
   match self.textures.get(id.raw()) {
-    Some(state) if state.surface_owned && !state.destroyed =>
+    Some(state) if state.surface_owned => state.descriptor
+    Some(_) =>
       raise invalid(
         @types.InvalidResource,
         "surface.frame",
         "a newly acquired frame",
         id.raw().to_string(),
       )
-    _ => ()
-  }
-  self.backend.adopt_texture(id, descriptor) catch {
-    error => raise self.report(Refused::from_hal(error))
-  }
-  self.textures[id.raw()] = {
-    descriptor,
-    destroyed: false,
-    surface_owned: true,
+    None => {
+      validate_texture_descriptor(descriptor, self.limits, self.features)
+      self.backend.adopt_texture(id, descriptor) catch {
+        error => raise self.report(Refused::from_hal(error))
+      }
+      self.textures[id.raw()] = {
+        descriptor,
+        destroyed: false,
+        surface_owned: true,
+      }
+      descriptor
+    }
   }
 }
 
@@ -398,11 +402,8 @@ pub fn Hub::release_surface_textures(self : Hub) -> Unit {
     }
   }
   for id in ids {
-    let state = self.textures.get(id).unwrap()
     self.textures.remove(id)
-    if !state.destroyed {
-      self.backend.destroy_texture(@types.TextureId::from_raw(id))
-    }
+    self.backend.destroy_texture(@types.TextureId::from_raw(id))
   }
 }
 
@@ -442,9 +443,7 @@ pub fn Hub::retire_surface_texture(self : Hub, id : @types.TextureId) -> Unit {
     Some(state) =>
       if state.surface_owned {
         self.textures.remove(id.raw())
-        if !state.destroyed {
-          self.backend.destroy_texture(id)
-        }
+        self.backend.destroy_texture(id)
       }
     None => ()
   }

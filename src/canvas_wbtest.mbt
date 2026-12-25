@@ -14,6 +14,7 @@ struct FakeSurface {
   mut present_calls : Int32
   mut width : Int32
   mut height : Int32
+  mut current : @types.TextureId?
 }
 
 ///|
@@ -27,6 +28,7 @@ fn fake_surface() -> FakeSurface {
     present_calls: 0,
     width: 64,
     height: 32,
+    current: None,
   }
 }
 
@@ -44,11 +46,13 @@ pub impl @hal.Surface for FakeSurface with fn size(self) {
 pub impl @hal.Surface for FakeSurface with fn configure(self, configuration) {
   self.configured = true
   self.format = configuration.format
+  self.current = None
 }
 
 ///|
 pub impl @hal.Surface for FakeSurface with fn unconfigure(self) {
   self.configured = false
+  self.current = None
 }
 
 ///|
@@ -61,19 +65,33 @@ pub impl @hal.Surface for FakeSurface with fn capabilities(_self) {
 
 ///|
 pub impl @hal.Surface for FakeSurface with fn acquire(self) {
-  self.frames = self.frames + 1
-  @types.SurfaceFrame::new(
-    texture=@types.TextureId::from_raw(
-      100UL + ((self.frames - 1) % 2).to_uint64(),
-    ),
-  )
+  match self.current {
+    Some(id) => @types.SurfaceFrame::new(texture=id)
+    None => {
+      self.frames = self.frames + 1
+      let id = @types.TextureId::from_raw(
+        100UL + ((self.frames - 1) % 2).to_uint64(),
+      )
+      self.current = Some(id)
+      @types.SurfaceFrame::new(texture=id)
+    }
+  }
 }
 
 ///|
 pub impl @hal.Surface for FakeSurface with fn present(self, id) {
-  self.presented = true
-  self.presented_id = id.raw()
-  self.present_calls = self.present_calls + 1
+  match self.current {
+    Some(current) if current == id => {
+      self.current = None
+      self.presented = true
+      self.presented_id = id.raw()
+      self.present_calls = self.present_calls + 1
+    }
+    _ =>
+      raise @hal.HalError::failed(
+        "fake surface: texture \{id.raw()} is not the currently acquired frame",
+      )
+  }
 }
 
 ///|

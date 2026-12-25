@@ -22,6 +22,7 @@ pub struct MetalSurface {
   maximum_drawable_count : Int32
   mut current_texture_id : UInt64
   mut current_drawable : Int64
+  mut current_suboptimal : Bool
 }
 
 ///|
@@ -92,6 +93,7 @@ pub fn Backend::create_layer_surface(
     maximum_drawable_count: count,
     current_texture_id: 0UL,
     current_drawable: 0L,
+    current_suboptimal: false,
   }
 }
 
@@ -142,6 +144,7 @@ pub fn Backend::adopt_metal_layer(
     maximum_drawable_count: count,
     current_texture_id: 0UL,
     current_drawable: 0L,
+    current_suboptimal: false,
   }
 }
 
@@ -196,6 +199,7 @@ pub fn Backend::create_window_surface(
     maximum_drawable_count: count,
     current_texture_id: 0UL,
     current_drawable: 0L,
+    current_suboptimal: false,
   }
 }
 
@@ -289,6 +293,7 @@ fn MetalSurface::drop_current_drawable(self : MetalSurface) -> Unit {
     }
     self.current_texture_id = 0UL
   }
+  self.current_suboptimal = false
 }
 
 ///|
@@ -396,6 +401,12 @@ pub impl @hal.Surface for MetalSurface with fn acquire(self) -> @types.SurfaceFr
   if !self.configured {
     raise @hal.HalError::failed("metal surface: surface is not configured")
   }
+  if self.current_texture_id != 0UL {
+    return @types.SurfaceFrame::new(
+      texture=@types.TextureId::from_raw(self.current_texture_id),
+      suboptimal=self.current_suboptimal,
+    )
+  }
   if !self.visible {
     raise @hal.HalError::failed(
       "metal surface: surface is occluded or minimized",
@@ -425,6 +436,7 @@ pub impl @hal.Surface for MetalSurface with fn acquire(self) -> @types.SurfaceFr
     actual_h != self.configured_pixel_height ||
     pixel_w != self.configured_pixel_width ||
     pixel_h != self.configured_pixel_height
+  self.current_suboptimal = suboptimal
   @types.SurfaceFrame::new(texture=@types.TextureId::from_raw(id), suboptimal~)
 }
 
@@ -441,6 +453,7 @@ pub impl @hal.Surface for MetalSurface with fn present(self, id) -> Unit raise @
   let drawable = self.current_drawable
   self.current_drawable = 0L
   self.current_texture_id = 0UL
+  self.current_suboptimal = false
   if mtl_surface_present(self.backend.queue, drawable) == 0 {
     mtl_surface_release_drawable(drawable)
     raise @hal.HalError::failed(last_mtl_error())
