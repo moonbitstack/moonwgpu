@@ -125,14 +125,9 @@ pub fn Buffer::map_async(
     required_name,
     "the other mapping usage",
   )
-  @core.require(
-    self.mapped is None,
-    @types.InvalidBufferState,
-    "buffer",
-    "an unmapped buffer",
-    "an already mapped buffer",
+  self.mapped = Some(
+    self.device.hub.read_buffer(self.id, offset, length, map=true),
   )
-  self.mapped = Some(self.device.hub.read_buffer(self.id, offset, length))
   self.mapped_offset = offset
   self.mapped_size = length
   self.mapped_for_write = only_write
@@ -172,6 +167,7 @@ pub fn Buffer::map_write(
     "a destroyed buffer",
   )
   @core.require(
+    self.mapped_for_write ||
     self.usage.contains(@types.BufferUsages::map_write()),
     @types.InvalidBufferUsage,
     "buffer.usage",
@@ -249,17 +245,16 @@ pub fn Buffer::get_mapped_range(
 /// destroyed or lost device, and in both cases the bytes have no destination
 /// left to reach.
 pub fn Buffer::unmap(self : Buffer) -> Unit {
-  if self.mapped_for_write {
-    match self.mapped {
-      Some(bytes) =>
-        self.device.hub.unmap_write(self.id, self.mapped_offset, bytes) catch {
-          _ => ()
-        }
-      None => ()
-    }
-  }
+  guard self.mapped is Some(bytes) else { return }
+  let write_back = self.mapped_for_write
   self.mapped = None
   self.mapped_for_write = false
+  self.device.hub.unmap_buffer(self.id)
+  if write_back {
+    self.device.hub.unmap_write(self.id, self.mapped_offset, bytes) catch {
+      _ => ()
+    }
+  }
 }
 
 ///|
@@ -270,6 +265,7 @@ pub fn Buffer::destroy(self : Buffer) -> Unit {
   if !self.destroyed {
     self.destroyed = true
     self.mapped = None
+    self.mapped_for_write = false
     self.device.hub.destroy_buffer(self.id)
   }
 }

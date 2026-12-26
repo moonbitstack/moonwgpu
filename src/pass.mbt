@@ -43,6 +43,7 @@ pub fn RenderPassEncoder::set_pipeline(
   pipeline~ : RenderPipeline,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(pipeline.device.hub, "setPipeline")
   self.commands.push(@types.RenderCommand::SetPipeline(pipeline.id))
 }
 
@@ -55,6 +56,7 @@ pub fn RenderPassEncoder::set_bind_group(
   dynamic_offsets~ : Array[Int32] = [],
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(bind_group.device.hub, "setBindGroup")
   self.commands.push(
     @types.RenderCommand::SetBindGroup({
       index,
@@ -92,6 +94,7 @@ pub fn RenderPassEncoder::set_vertex_buffer(
   size? : Int32,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(buffer.device.hub, "setVertexBuffer.buffer")
   self.commands.push(
     @types.RenderCommand::SetVertexBuffer({
       slot,
@@ -112,6 +115,7 @@ pub fn RenderPassEncoder::set_index_buffer(
   size? : Int32,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(buffer.device.hub, "setIndexBuffer.buffer")
   self.commands.push(
     @types.RenderCommand::SetIndexBuffer({
       buffer: buffer.id,
@@ -151,6 +155,7 @@ pub fn RenderPassEncoder::draw_indirect(
   offset~ : Int32 = 0,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(buffer.device.hub, "drawIndirect.buffer")
   self.commands.push(
     @types.RenderCommand::DrawIndirect({ buffer: buffer.id, offset, }),
   )
@@ -164,6 +169,7 @@ pub fn RenderPassEncoder::draw_indexed_indirect(
   offset~ : Int32 = 0,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(buffer.device.hub, "drawIndexedIndirect.buffer")
   self.commands.push(
     @types.RenderCommand::DrawIndexedIndirect({ buffer: buffer.id, offset, }),
   )
@@ -295,6 +301,7 @@ pub fn RenderPassEncoder::write_timestamp(
   query_index~ : Int32,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(query_set.device.hub, "writeTimestamp.querySet")
   self.commands.push(
     @types.RenderCommand::WriteTimestamp({
       query_set: query_set.id,
@@ -360,6 +367,7 @@ pub fn ComputePassEncoder::set_pipeline(
   pipeline~ : ComputePipeline,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(pipeline.device.hub, "setPipeline")
   self.commands.push(@types.ComputeCommand::SetPipeline(pipeline.id))
 }
 
@@ -372,6 +380,7 @@ pub fn ComputePassEncoder::set_bind_group(
   dynamic_offsets~ : Array[Int32] = [],
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(bind_group.device.hub, "setBindGroup")
   self.commands.push(
     @types.ComputeCommand::SetBindGroup({
       index,
@@ -417,6 +426,10 @@ pub fn ComputePassEncoder::dispatch_workgroups_indirect(
   offset~ : Int32 = 0,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(
+    buffer.device.hub,
+    "dispatchWorkgroupsIndirect.buffer",
+  )
   self.commands.push(
     @types.ComputeCommand::DispatchWorkgroupsIndirect({
       buffer: buffer.id,
@@ -462,6 +475,7 @@ pub fn ComputePassEncoder::write_timestamp(
   query_index~ : Int32,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(query_set.device.hub, "writeTimestamp.querySet")
   self.commands.push(
     @types.ComputeCommand::WriteTimestamp({
       query_set: query_set.id,

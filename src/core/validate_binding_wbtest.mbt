@@ -127,20 +127,26 @@ test "a storage texture needs a format with that access" {
 }
 
 ///|
-test "a bind group would need every binding the layout declares" {
-  let layout : BindGroupLayoutState = {
-    descriptor: @types.BindGroupLayoutDescriptor::new(entries=[
+fn buffer_layout(
+  kind : @types.BufferBindingType,
+) -> BindGroupLayoutState raise Refused {
+  BindGroupLayoutState::new(
+    @types.BindGroupLayoutDescriptor::new(entries=[
       @types.BindGroupLayoutEntry::new(
         binding=0,
         visibility=@types.ShaderStages::compute(),
         kind=@types.BindingLayout::Buffer(
-          @types.BufferBindingLayout::new(
-            kind=@types.BufferBindingType::Storage,
-          ),
+          @types.BufferBindingLayout::new(kind~),
         ),
       ),
     ]),
-  }
+    webgpu_limits,
+  )
+}
+
+///|
+test "a bind group would need every binding the layout declares" {
+  let layout = buffer_layout(@types.BufferBindingType::Storage)
   let group = @types.BindGroupDescriptor::new(
     layout=@types.BindGroupLayoutId::from_raw(1UL),
     entries=[],
@@ -163,19 +169,7 @@ test "a bind group would need every binding the layout declares" {
 
 ///|
 test "a buffer binding has to be aligned to the offset alignment" {
-  let layout : BindGroupLayoutState = {
-    descriptor: @types.BindGroupLayoutDescriptor::new(entries=[
-      @types.BindGroupLayoutEntry::new(
-        binding=0,
-        visibility=@types.ShaderStages::compute(),
-        kind=@types.BindingLayout::Buffer(
-          @types.BufferBindingLayout::new(
-            kind=@types.BufferBindingType::Uniform,
-          ),
-        ),
-      ),
-    ]),
-  }
+  let layout = buffer_layout(@types.BufferBindingType::Uniform)
   let buffers = Map([])
   buffers[1UL] = buffer_state(1024, @types.BufferUsages::uniform())
   let group = @types.BindGroupDescriptor::new(
@@ -239,19 +233,7 @@ test "a buffer binding has to be aligned to the offset alignment" {
 
 ///|
 test "a bind group binding is refused when the buffer lacks the usage" {
-  let layout : BindGroupLayoutState = {
-    descriptor: @types.BindGroupLayoutDescriptor::new(entries=[
-      @types.BindGroupLayoutEntry::new(
-        binding=0,
-        visibility=@types.ShaderStages::compute(),
-        kind=@types.BindingLayout::Buffer(
-          @types.BufferBindingLayout::new(
-            kind=@types.BufferBindingType::Storage,
-          ),
-        ),
-      ),
-    ]),
-  }
+  let layout = buffer_layout(@types.BufferBindingType::Storage)
   let buffers = Map([])
   buffers[1UL] = buffer_state(256, @types.BufferUsages::uniform())
   let group = @types.BindGroupDescriptor::new(

@@ -237,7 +237,7 @@ test {
 | `ShaderModule` | WGSL source, kept for the pipelines that name its entry points |
 | `BindGroupLayout`, `BindGroup` | What a shader sees, and the resources bound to it |
 | `PipelineLayout`, `RenderPipeline`, `ComputePipeline` | The whole fixed-function state of a draw or a dispatch |
-| `CommandEncoder`, `CommandBuffer` | Recording, then submitting |
+| `CommandEncoder`, `CommandBuffer` | Call `finish()` once and submit the result to its device. Each submission attempt consumes the whole batch. |
 | `RenderPassEncoder`, `ComputePassEncoder` | One pass: pipeline, bindings, draws, dispatches |
 | `RenderBundleEncoder`, `RenderBundle` | A recorded run of draws any pass can execute |
 | `QuerySet` | Timestamps and occlusion results |
@@ -315,7 +315,7 @@ keeps the seam (`hal`'s contract) rather than pretending.
 | Limits, features and their dependencies | the specification's full tables |
 | Texture and vertex format tables | every format the specification defines |
 | Canvases (`CanvasContext`, `configure`, `getCurrentTexture`) | a frame is an ordinary texture over the host's `Surface` |
-| The same suite on `wasm`, `wasm-gc`, `js` and `native` | 234 tests on each, recorded in `conformance/targets.json` |
+| The same suite on `wasm`, `wasm-gc`, `js` and `native` | 256 tests on each, recorded in `conformance/targets.json` |
 | Driving the `js` backend from JavaScript | `src/bindings/js` plus a WebGPU-shaped facade in `conformance/js` |
 | Executing a shader | needs a WGSL front end, which is its own library (`moonnaga`); a module that arrives as SPIR-V runs today |
 | Vulkan | real: instance, device, buffers, textures, pipelines, descriptor sets, dynamic render passes, compute, read-back |
@@ -438,7 +438,7 @@ classes the specification defines:
 
 ```bash
 moon build --target js
-node conformance/js/run.mjs    # a dozen cases, in the shape the suite writes them
+node conformance/js/run.mjs    # run the JavaScript facade checks
 ```
 
 What that buys is the error model a suite is written against: a call that the

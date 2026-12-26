@@ -150,9 +150,10 @@ class GPUBuffer {
     this._handle = handle;
     this._size = descriptor.size;
     this._usage = descriptor.usage;
-    this._mapState = 'unmapped';
+    const mapped = handle !== 0 && descriptor.mappedAtCreation;
+    this._mapState = mapped ? 'mapped' : 'unmapped';
     this._mapped = null;
-    this._mappedFor = null;
+    this._mappedFor = mapped ? { mode: MAP_MODES.write, offset: 0, size: this._size } : null;
     this.label = descriptor.label ?? '';
   }
 
@@ -343,7 +344,12 @@ class GPUDevice {
   }
 
   createBuffer(descriptor) {
-    const { value, error } = call(OP.CREATE_BUFFER, descriptor.size, descriptor.usage);
+    const { value, error } = call(
+      OP.CREATE_BUFFER,
+      descriptor.size,
+      descriptor.usage,
+      descriptor.mappedAtCreation ? 1 : 0,
+    );
     // Invalid, not thrown: the specification returns a buffer whose operations
     // are no-ops and leaves the error to the scope that was open.
     ignore(error);

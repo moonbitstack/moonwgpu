@@ -186,20 +186,7 @@ fn Hub::touch_bind_group(
         id.raw().to_string(),
       )
   }
-  let layouts = match self.bind_group_layouts.get(group.layout.raw()) {
-    Some(layout) => layout
-    None =>
-      raise invalid(
-        @types.InvalidResource,
-        "setBindGroup",
-        "a bind group layout of this device",
-        group.layout.raw().to_string(),
-      )
-  }
-  let kinds = Map([])
-  for entry in layouts.descriptor.entries {
-    kinds[entry.binding] = entry.kind
-  }
+  let kinds = self.bind_group_layout(group.layout).kinds
   for entry in group.descriptor.entries {
     let kind = match kinds.get(entry.binding) {
       Some(kind) => kind
@@ -207,34 +194,52 @@ fn Hub::touch_bind_group(
     }
     match (kind, entry.resource) {
       (Buffer(layout), Buffer(binding)) => {
+        self.available_buffer(binding.buffer) |> ignore
         let usage = match layout.kind {
           Uniform => @types.BufferUsages::uniform()
-          Storage => @types.BufferUsages::storage()
-          ReadOnlyStorage => @types.BufferUsages::storage()
+          Storage | ReadOnlyStorage => @types.BufferUsages::storage()
         }
         scope.use_buffer(binding.buffer, usage)
       }
-      (Texture(_), TextureView(view_id)) =>
-        match self.views.get(view_id.raw()) {
-          Some(view) =>
-            scope.use_texture(
-              view.texture,
-              @types.TextureUsages::texture_binding(),
-            )
-          None => ()
+      (Texture(_), TextureView(view_id))
+      | (StorageTexture(_), TextureView(view_id)) => {
+        guard self.views.get(view_id.raw()) is Some(view) else {
+          raise invalid(
+            @types.InvalidResource,
+            "setBindGroup",
+            "a texture view of this device",
+            view_id.raw().to_string(),
+          )
         }
-      (StorageTexture(_), TextureView(view_id)) =>
-        match self.views.get(view_id.raw()) {
-          Some(view) =>
-            scope.use_texture(
-              view.texture,
-              @types.TextureUsages::storage_binding(),
-            )
-          None => ()
+        self.texture(view.texture) |> ignore
+        let usage = if kind is Texture(_) {
+          @types.TextureUsages::texture_binding()
+        } else {
+          @types.TextureUsages::storage_binding()
         }
+        scope.use_texture(view.texture, usage)
+      }
       _ => ()
     }
   }
+}
+
+///|
+// A pass can refer to a query set after its owner has destroyed it.
+fn Hub::query_set(
+  self : Hub,
+  id : @types.QuerySetId,
+  at : String,
+) -> @types.QuerySetDescriptor raise Refused {
+  guard self.query_sets.get(id.raw()) is Some(set) else {
+    raise invalid(
+      @types.InvalidResource,
+      at,
+      "a live query set of this device",
+      id.raw().to_string(),
+    )
+  }
+  set
 }
 
 ///|
@@ -321,8 +326,22 @@ fn Hub::validate_render_pass(
     }
     None => ()
   }
+  if pass.timestamp_writes is Some(writes) {
+    self.query_set(writes.query_set, "timestampWrites.querySet") |> ignore
+  }
+  self.validate_render_commands(pass.commands, scope, pass=Some(pass))
+}
+
+///|
+// Each bundle has its own pipeline state and shares the pass's usage scope.
+fn Hub::validate_render_commands(
+  self : Hub,
+  commands : Array[@types.RenderCommand],
+  scope : UsageScope,
+  pass~ : @types.RenderPassCommand?,
+) -> Unit raise Refused {
   let mut pipeline_set = false
-  for command in pass.commands {
+  for command in commands {
     match command {
       SetPipeline(id) => {
         require(
@@ -361,7 +380,7 @@ fn Hub::validate_render_pass(
         )
       }
       SetVertexBuffer(buffer) => {
-        let state = self.buffer(buffer.buffer)
+        let state = self.available_buffer(buffer.buffer)
         require(
           state.descriptor.usage.contains(@types.BufferUsages::vertex()),
           @types.InvalidBufferUsage,
@@ -389,7 +408,7 @@ fn Hub::validate_render_pass(
         scope.use_buffer(buffer.buffer, @types.BufferUsages::vertex())
       }
       SetIndexBuffer(buffer) => {
-        let state = self.buffer(buffer.buffer)
+        let state = self.available_buffer(buffer.buffer)
         require(
           state.descriptor.usage.contains(@types.BufferUsages::index()),
           @types.InvalidBufferUsage,
@@ -523,23 +542,35 @@ fn Hub::validate_render_pass(
         )
         scope.use_buffer(indirect.buffer, @types.BufferUsages::indirect())
       }
-      ExecuteBundles(bundles) =>
+      ExecuteBundles(bundles) => {
+        require(
+          pass is Some(_),
+          @types.InvalidPassState,
+          "executeBundles",
+          "a render pass",
+          "a nested render bundle",
+        )
         for bundle in bundles {
-          for recorded in bundle.commands {
-            ignore(recorded)
-          }
+          self.validate_render_commands(bundle.commands, scope, pass=None)
         }
+        pipeline_set = false
+      }
       InsertDebugMarker(_) | PushDebugGroup(_) | PopDebugGroup => ()
       SetBlendConstant(_) | SetStencilReference(_) => ()
-      BeginOcclusionQuery(_) | EndOcclusionQuery => ()
+      BeginOcclusionQuery(_) => {
+        guard pass is Some({ occlusion_query_set: Some(id), .. }) else {
+          raise invalid(
+            @types.InvalidResource,
+            "beginOcclusionQuery",
+            "an occlusion query set for this pass",
+            "none",
+          )
+        }
+        self.query_set(id, "occlusionQuerySet") |> ignore
+      }
+      EndOcclusionQuery => ()
       WriteTimestamp(write) =>
-        require(
-          self.query_sets.get(write.query_set.raw()) is Some(_),
-          @types.InvalidResource,
-          "writeTimestamp",
-          "a query set of this device",
-          write.query_set.raw().to_string(),
-        )
+        self.query_set(write.query_set, "writeTimestamp") |> ignore
     }
   }
 }
@@ -554,7 +585,7 @@ fn Hub::validate_indirect(
   size : Int32,
   at : String,
 ) -> Unit raise Refused {
-  let state = self.buffer(buffer)
+  let state = self.available_buffer(buffer)
   require(
     state.descriptor.usage.contains(@types.BufferUsages::indirect()),
     @types.InvalidBufferUsage,
@@ -578,6 +609,9 @@ fn Hub::validate_compute_pass(
   self : Hub,
   pass : @types.ComputePassCommand,
 ) -> Unit raise Refused {
+  if pass.timestamp_writes is Some(writes) {
+    self.query_set(writes.query_set, "timestampWrites.querySet") |> ignore
+  }
   let scope = UsageScope::new()
   let mut pipeline_set = false
   for command in pass.commands {
@@ -654,21 +688,54 @@ fn Hub::validate_compute_pass(
         scope.use_buffer(indirect.buffer, @types.BufferUsages::indirect())
       }
       WriteTimestamp(write) =>
-        require(
-          self.query_sets.get(write.query_set.raw()) is Some(_),
-          @types.InvalidResource,
-          "writeTimestamp",
-          "a query set of this device",
-          write.query_set.raw().to_string(),
-        )
+        self.query_set(write.query_set, "writeTimestamp") |> ignore
       InsertDebugMarker(_) | PushDebugGroup(_) | PopDebugGroup => ()
     }
   }
 }
 
 ///|
-/// Check every command of a finished command buffer, then hand the batch to the
-/// backend. Nothing has touched the host until the whole batch is legal.
+/// Consume every command buffer, even when a submission fails validation.
+/// https://www.w3.org/TR/webgpu/#dom-gpuqueue-submit
+pub fn Hub::submit_buffers(
+  self : Hub,
+  buffers : Array[CommandBuffer],
+) -> Unit raise Refused {
+  // Mark each handle as we go so duplicates need no lookup table.
+  let mut count = 0
+  for i, buffer in buffers {
+    if buffer.submitted || buffer.device_id != self.device_id {
+      let got = if buffer.submitted {
+        "a duplicate or previously submitted command buffer"
+      } else {
+        "a command buffer of another device"
+      }
+      for rest in buffers[i:] {
+        rest.submitted = true
+      }
+      self.ensure_alive()
+      raise invalid(
+        @types.InvalidResource,
+        "commandBuffers[\{i}]",
+        "an unused command buffer of this device",
+        got,
+      )
+    }
+    buffer.submitted = true
+    count += buffer.commands.length()
+  }
+  if buffers.length() == 1 {
+    return self.submit(buffers[0].recorded)
+  }
+  let commands = Array(capacity=count)
+  for buffer in buffers {
+    commands.append(buffer.commands)
+  }
+  self.submit(commands)
+}
+
+///|
+/// Validate and submit a raw command list supplied directly by a core caller.
 pub fn Hub::submit(
   self : Hub,
   commands : Array[@types.Command],
@@ -678,14 +745,14 @@ pub fn Hub::submit(
     match command {
       CopyBufferToBuffer(copy) =>
         validate_copy_buffer_to_buffer(
-          self.buffer(copy.source),
+          self.available_buffer(copy.source),
           copy.source_offset,
-          self.buffer(copy.destination),
+          self.available_buffer(copy.destination),
           copy.destination_offset,
           copy.size,
         )
       ClearBuffer(clear) => {
-        let state = self.buffer(clear.buffer)
+        let state = self.available_buffer(clear.buffer)
         require(
           state.descriptor.usage.contains(@types.BufferUsages::copy_dst()),
           @types.InvalidBufferUsage,
@@ -736,7 +803,7 @@ pub fn Hub::submit(
       }
       CopyBufferToTexture(copy) =>
         validate_buffer_to_texture_copy(
-          self.buffer(copy.source.buffer),
+          self.available_buffer(copy.source.buffer),
           copy.source.layout,
           self.texture(copy.destination.texture),
           copy.destination,
@@ -748,7 +815,7 @@ pub fn Hub::submit(
         validate_texture_to_buffer_copy(
           self.texture(copy.source.texture),
           copy.source,
-          self.buffer(copy.destination.buffer),
+          self.available_buffer(copy.destination.buffer),
           copy.destination.layout,
           copy.copy_size,
         )
@@ -761,16 +828,7 @@ pub fn Hub::submit(
           copy.copy_size,
         )
       ResolveQuerySet(resolve) => {
-        let set = match self.query_sets.get(resolve.query_set.raw()) {
-          Some(set) => set
-          None =>
-            raise invalid(
-              @types.InvalidResource,
-              "resolveQuerySet.querySet",
-              "a query set of this device",
-              resolve.query_set.raw().to_string(),
-            )
-        }
+        let set = self.query_set(resolve.query_set, "resolveQuerySet.querySet")
         require_int(
           resolve.first_query >= 0 &&
           resolve.first_query + resolve.query_count <= set.count,
@@ -779,7 +837,7 @@ pub fn Hub::submit(
           set.count,
           resolve.first_query + resolve.query_count,
         )
-        let state = self.buffer(resolve.destination)
+        let state = self.available_buffer(resolve.destination)
         require(
           state.descriptor.usage.contains(@types.BufferUsages::query_resolve()),
           @types.InvalidBufferUsage,

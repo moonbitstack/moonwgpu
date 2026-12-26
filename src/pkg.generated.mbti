@@ -93,12 +93,6 @@ pub fn CanvasContext::new(surface~ : &@hal.Surface) -> Self
 pub fn CanvasContext::present(Self, texture~ : Texture) -> Unit raise @core.Refused
 pub fn CanvasContext::unconfigure(Self) -> Unit
 
-#derive(@debug.Debug)
-pub(all) struct CommandBuffer {
-  label : String
-  commands : Array[@types.Command]
-}
-
 pub struct CommandEncoder {
   device : Device
   frame : @core.Frame
@@ -112,7 +106,7 @@ pub fn CommandEncoder::copy_buffer_to_buffer(Self, source~ : Buffer, source_offs
 pub fn CommandEncoder::copy_buffer_to_texture(Self, source~ : @types.TexelCopyBufferInfo, destination~ : @types.TexelCopyTextureInfo, copy_size~ : @types.Extent3d) -> Unit raise @core.Refused
 pub fn CommandEncoder::copy_texture_to_buffer(Self, source~ : @types.TexelCopyTextureInfo, destination~ : @types.TexelCopyBufferInfo, copy_size~ : @types.Extent3d) -> Unit raise @core.Refused
 pub fn CommandEncoder::copy_texture_to_texture(Self, source~ : @types.TexelCopyTextureInfo, destination~ : @types.TexelCopyTextureInfo, copy_size~ : @types.Extent3d) -> Unit raise @core.Refused
-pub fn CommandEncoder::finish(Self) -> CommandBuffer raise @core.Refused
+pub fn CommandEncoder::finish(Self) -> @core.CommandBuffer raise @core.Refused
 pub fn CommandEncoder::insert_debug_marker(Self, marker~ : String) -> Unit raise @core.Refused
 pub fn CommandEncoder::label(Self) -> String
 pub fn CommandEncoder::pop_debug_group(Self) -> Unit raise @core.Refused
@@ -248,7 +242,7 @@ pub struct Queue {
 pub fn Queue::copy_external_image_to_texture(Self, source~ : @types.CopyExternalImageSourceInfo, destination~ : @types.CopyExternalImageDestInfo, copy_size~ : @types.Extent3d) -> Unit raise @core.Refused
 pub fn Queue::label(Self) -> String
 pub fn Queue::on_submitted_work_done(Self) -> Unit raise @core.Refused
-pub fn Queue::submit(Self, command_buffers~ : Array[CommandBuffer]) -> Unit raise @core.Refused
+pub fn Queue::submit(Self, command_buffers~ : Array[@core.CommandBuffer]) -> Unit raise @core.Refused
 pub fn Queue::write_buffer(Self, buffer~ : Buffer, offset~ : Int32, data~ : Bytes) -> Unit raise @core.Refused
 pub fn Queue::write_texture(Self, destination~ : @types.TexelCopyTextureInfo, data~ : Bytes, layout? : @types.TexelCopyBufferLayout) -> Unit raise @core.Refused
 
@@ -381,5 +375,6 @@ pub fn TextureView::id(Self) -> @types.TextureViewId
 pub fn TextureView::texture(Self) -> @types.TextureId
 
 // Type aliases
+pub using @core {type CommandBuffer}
 
 // Traits
