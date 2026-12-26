@@ -372,5 +372,5 @@ pub fn Device::create_command_encoder(
   self : Device,
   label~ : String = "",
 ) -> CommandEncoder {
-  { device: self, frame: @core.Frame::new(), label, }
+  { device: self, frame: @core.Frame::new(hub=self.hub), label, }
 }

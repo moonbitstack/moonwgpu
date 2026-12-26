@@ -24,10 +24,10 @@ and the ledger names the test that does it. `status` is one of
 - `not-applicable` — the file needs a device, a shader compiler or a swap chain,
   which is another library's question.
 
-At the pin recorded in `cts-cases.txt`, the ledger covers 25 of 694 files, 184 of
-3277 cases, and resolves 68 test names. Those numbers are printed by the checker
-below rather than maintained here; the point of the directory is that they can
-only move deliberately.
+At the pin recorded in `cts-cases.txt`, the ledger references 27 of 694 files
+and resolves 79 test names. Those files contain 193 of the 3281 indexed cases.
+The checker counts every case in a referenced file, including files with
+partial coverage.
 
 ## Checking it
 

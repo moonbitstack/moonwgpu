@@ -2,6 +2,7 @@
 package "moonbitstack/moonwgpu/core"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitstack/moonwgpu/hal",
   "moonbitstack/moonwgpu/types",
 }
@@ -82,6 +83,13 @@ pub struct BufferState {
   mapped : Bool
 }
 
+pub struct CommandBuffer {
+  label : String
+  commands : ArrayView[@types.Command]
+  // private fields
+}
+pub impl @debug.Debug for CommandBuffer
+
 pub struct ErrorScope {
   filter : @types.ErrorFilter
   errors : Array[Refused]
@@ -96,12 +104,17 @@ pub struct Frame {
   commands : Array[@types.Command]
   mut open : Bool
   mut finished : Bool
+  // private fields
 }
 pub fn Frame::check(Self, String) -> Unit raise Refused
+pub fn Frame::check_device(Self, Hub, String) -> Unit raise Refused
 pub fn Frame::close_pass(Self, @types.Command) -> Unit raise Refused
 pub fn Frame::finish(Self) -> Array[@types.Command] raise Refused
-pub fn Frame::new() -> Self
+pub fn Frame::finish_buffer(Self, label~ : String) -> CommandBuffer raise Refused
+pub fn Frame::new(hub? : Hub) -> Self
 pub fn Frame::open_pass(Self) -> Unit raise Refused
+pub fn Frame::pop_debug_group(Self) -> Unit raise Refused
+pub fn Frame::push_debug_group(Self) -> Unit raise Refused
 pub fn Frame::record(Self, @types.Command) -> Unit raise Refused
 
 pub struct Hub {
@@ -124,11 +137,13 @@ pub struct Hub {
   scopes : Array[ErrorScope]
   uncaptured : Array[Refused]
   mut handler : ((Refused) -> Unit)?
+  // private fields
 }
 pub fn Hub::adopt_surface_texture(Self, @types.TextureId, @types.TextureDescriptor) -> @types.TextureDescriptor raise Refused
 pub fn Hub::backend_name(Self) -> String
 pub fn Hub::bind_group_layout(Self, @types.BindGroupLayoutId) -> BindGroupLayoutState raise Refused
 pub fn Hub::buffer(Self, @types.BufferId) -> BufferState raise Refused
+pub fn Hub::check_device(Self, Self, String) -> Unit raise Refused
 pub fn Hub::clear_uncaptured_errors(Self) -> Unit
 pub fn Hub::compilation_info(Self, @types.ShaderModuleId) -> @types.CompilationInfo raise Refused
 pub fn Hub::compute_pipeline_layout(Self, @types.ComputePipelineId) -> @types.PipelineLayoutId? raise Refused
@@ -167,6 +182,7 @@ pub fn Hub::report(Self, Refused) -> Refused
 pub fn Hub::retire_surface_texture(Self, @types.TextureId) -> Unit
 pub fn Hub::set_handler(Self, ((Refused) -> Unit)?) -> Unit
 pub fn Hub::submit(Self, Array[@types.Command]) -> Unit raise Refused
+pub fn Hub::submit_buffers(Self, Array[CommandBuffer]) -> Unit raise Refused
 pub fn Hub::texture(Self, @types.TextureId) -> TextureState raise Refused
 pub fn Hub::uncaptured_errors(Self) -> Array[Refused]
 pub fn Hub::unmap_write(Self, @types.BufferId, Int32, Bytes) -> Unit raise Refused

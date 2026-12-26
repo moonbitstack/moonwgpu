@@ -64,6 +64,19 @@
       "tests": ["a texture to texture copy needs both directions and one format"]
     },
     {
+      "cts": "src/webgpu/api/validation/encoding/encoder_state.spec.ts",
+      "status": "partial",
+      "tests": [
+        "a second finish cannot produce another submission from the same encoder",
+        "a failed finish also ends the encoder"
+      ]
+    },
+    {
+      "cts": "src/webgpu/api/validation/encoding/cmds/debug.spec.ts",
+      "status": "partial",
+      "tests": ["finish rejects unbalanced debug groups even after an unmatched pop"]
+    },
+    {
       "cts": "src/webgpu/api/validation/queue/writeBuffer.spec.ts",
       "status": "partial",
       "tests": [
@@ -77,7 +90,15 @@
       "tests": [
         "a submit that breaks a rule moves nothing",
         "a dispatch without a pipeline is refused at submit",
-        "a draw without a pipeline is refused at submit"
+        "a draw without a pipeline is refused at submit",
+        "a duplicate command buffer invalidates the entire submission",
+        "nonadjacent duplicates consume the buffers before and after the error",
+        "an alias cannot resubmit a command buffer through a fresh queue handle",
+        "a foreign command buffer in the first slot invalidates both buffers",
+        "a foreign command buffer in the last slot invalidates both buffers",
+        "a used command buffer invalidates fresh siblings in either order",
+        "a resource error at the start consumes later buffers without executing them",
+        "a resource error at the end consumes earlier buffers without executing them"
       ]
     },
     {

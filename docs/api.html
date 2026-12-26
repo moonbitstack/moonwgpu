@@ -53,7 +53,7 @@
   <main class="sheet" id="main">
     <section class="mass pagehead reveal">
       <div>
-        <span class="micro">v0.3.2 · 13 packages · 753 declarations</span>
+        <span class="micro">v0.3.2 · 13 packages · 761 declarations</span>
         <h1 data-en="The whole public face, carved once" data-zh="公开接口，一次凿定">The whole public face, carved once</h1>
         <p data-en="Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase." data-zh="由各子包的 pkg.generated.mbti 与声明旁的文档注释生成，页面与源码因此不会各说一套。可在下方按名称、类型或短语筛选。">Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase.</p>
       </div>
@@ -68,7 +68,7 @@
         <span class="rail-title" data-en="Packages" data-zh="子包目录">Packages</span>
         <a href="#pkg-root"><b>01</b><span>moonwgpu</span><small>205</small></a>
           <a href="#pkg-bindings-js"><b>02</b><span>bindings/js</span><small>0</small></a>
-          <a href="#pkg-core"><b>03</b><span>core</span><small>98</small></a>
+          <a href="#pkg-core"><b>03</b><span>core</span><small>106</small></a>
           <a href="#pkg-hal"><b>04</b><span>hal</span><small>11</small></a>
           <a href="#pkg-hal-dx12"><b>05</b><span>hal/dx12</span><small>1</small></a>
           <a href="#pkg-hal-gles"><b>06</b><span>hal/gles</span><small>16</small></a>
@@ -274,13 +274,6 @@
           <p class="decl-doc">`unconfigure`: drop the configuration and the frames held for it.</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub(all) struct CommandBuffer {
-  label : String
-  commands : Array[@types.Command]
-}</pre>
-          <p class="decl-doc">A finished command buffer: the commands one encoder recorded, ready for `queue.submit`.</p>
-        </div>
-        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct CommandEncoder {
   device : Device
   frame : @core.Frame
@@ -321,8 +314,8 @@
           <p class="decl-doc">`copyTextureToTexture`.</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn CommandEncoder::finish(Self) -&gt; CommandBuffer raise @core.Refused</pre>
-          <p class="decl-doc">Finish the encoder and hand over the commands. https://www.w3.org/TR/webgpu/#dom-gpucommandencoder-finish</p>
+          <pre class="decl-sig" data-nocheck>pub fn CommandEncoder::finish(Self) -&gt; @core.CommandBuffer raise @core.Refused</pre>
+          <p class="decl-doc">Finish the encoder once. Even a failed finish ends recording. https://www.w3.org/TR/webgpu/#dom-gpucommandencoder-finish</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn CommandEncoder::insert_debug_marker(Self, marker~ : String) -&gt; Unit raise @core.Refused</pre>
@@ -692,8 +685,8 @@
           <p class="decl-doc">Wait until everything submitted so far has finished. The specification returns a promise here because a real device works later. This library keeps that wait explicit: synchronous backends return at once and asynchronous backends block until their submitted work has completed. https://www.w3.org/TR/webgpu/#dom-gpuqueue-onsubmittedworkdone</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn Queue::submit(Self, command_buffers~ : Array[CommandBuffer]) -&gt; Unit raise @core.Refused</pre>
-          <p class="decl-doc">Submit command buffers in order. Nothing reaches the host until every command of every buffer has passed validation. https://www.w3.org/TR/webgpu/#dom-gpuqueue-submit</p>
+          <pre class="decl-sig" data-nocheck>pub fn Queue::submit(Self, command_buffers~ : Array[@core.CommandBuffer]) -&gt; Unit raise @core.Refused</pre>
+          <p class="decl-doc">Submit command buffers from this device in order. Every submission attempt consumes all supplied buffers, even if validation fails. Record new buffers to retry. The host receives the batch only after every command is valid. https://www.w3.org/TR/webgpu/#dom-gpuqueue-submit</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Queue::write_buffer(Self, buffer~ : Buffer, offset~ : Int32, data~ : Bytes) -&gt; Unit raise @core.Refused</pre>
@@ -1037,6 +1030,9 @@
           <pre class="decl-sig" data-nocheck>pub fn TextureView::texture(Self) -&gt; @types.TextureId</pre>
           <p class="decl-doc">The texture the view stands on.</p>
         </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub using @core {type CommandBuffer}</pre>
+        </div>
       </section>
       <section class="pkg" id="pkg-bindings-js" data-pkg="moonbitstack/moonwgpu/bindings/js">
         <header class="pkg-head">
@@ -1050,7 +1046,7 @@
         <header class="pkg-head">
           <span class="pkg-index">03</span>
           <h2>moonbitstack/moonwgpu/core</h2>
-          <span class="micro micro--bare">98 items</span>
+          <span class="micro micro--bare">106 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub const COPY_BYTES_PER_ROW_ALIGNMENT : Int32 = 256</pre>
@@ -1190,6 +1186,17 @@
           <p class="decl-doc">The state of one buffer as the device tracks it.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct CommandBuffer {
+  label : String
+  commands : ArrayView[@types.Command]
+  // private fields
+}</pre>
+          <p class="decl-doc">A finished recording for one submission to the device that recorded it.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @debug.Debug for CommandBuffer</pre>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct ErrorScope {
   filter : @types.ErrorFilter
   errors : Array[Refused]
@@ -1208,6 +1215,7 @@
   commands : Array[@types.Command]
   mut open : Bool
   mut finished : Bool
+  // private fields
 }</pre>
           <p class="decl-doc">What one `CommandEncoder` has recorded so far. The frame is a small state machine: a pass has to be ended before the next command, and a finished encoder records nothing more. Both are rules of the specification that a caller notices immediately, so both are refused at once rather than at submit.</p>
         </div>
@@ -1216,20 +1224,35 @@
           <p class="decl-doc">Refuse a command that arrives while a pass is open or after the encoder has finished. Debug markers and other commands with no recorded effect still have to obey these two rules.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Frame::check_device(Self, Hub, String) -&gt; Unit raise Refused</pre>
+          <p class="decl-doc">Check a resource before recording its backend-local ID in a pass.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Frame::close_pass(Self, @types.Command) -&gt; Unit raise Refused</pre>
           <p class="decl-doc">Mark the end of a pass and keep its recorded commands.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Frame::finish(Self) -&gt; Array[@types.Command] raise Refused</pre>
-          <p class="decl-doc">The command list, once the encoder is finished.</p>
+          <p class="decl-doc">Finish recording once. A failed attempt also ends the encoder.</p>
         </div>
         <div class="decl">
-          <pre class="decl-sig" data-nocheck>pub fn Frame::new() -&gt; Self</pre>
-          <p class="decl-doc">An encoder that has recorded nothing.</p>
+          <pre class="decl-sig" data-nocheck>pub fn Frame::finish_buffer(Self, label~ : String) -&gt; CommandBuffer raise Refused</pre>
+          <p class="decl-doc">Finish this device's recording and freeze its top-level command list.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Frame::new(hub? : Hub) -&gt; Self</pre>
+          <p class="decl-doc">Bind a recording to its device at creation. A standalone frame can still produce a raw command list through `finish`.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Frame::open_pass(Self) -&gt; Unit raise Refused</pre>
           <p class="decl-doc">Mark the start of a pass.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Frame::pop_debug_group(Self) -&gt; Unit raise Refused</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Frame::push_debug_group(Self) -&gt; Unit raise Refused</pre>
+          <p class="decl-doc">Track debug groups until finish. An unmatched pop invalidates the recording even if a later push would balance the count.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Frame::record(Self, @types.Command) -&gt; Unit raise Refused</pre>
@@ -1256,6 +1279,7 @@
   scopes : Array[ErrorScope]
   uncaptured : Array[Refused]
   mut handler : ((Refused) -&gt; Unit)?
+  // private fields
 }</pre>
           <p class="decl-doc">The device state: every resource it has made, the limits it was created with, and the one place that talks to the backend. The specification keeps this in the device object; a MoonBit struct with a trait object in it does the same job, and lets `Instance` and `Device` be thin handles a caller can copy freely.</p>
         </div>
@@ -1274,6 +1298,10 @@
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::buffer(Self, @types.BufferId) -&gt; BufferState raise Refused</pre>
           <p class="decl-doc">Look up a buffer the caller still holds.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Hub::check_device(Self, Self, String) -&gt; Unit raise Refused</pre>
+          <p class="decl-doc">Require a handle of this logical device before using its backend-local ID.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::clear_uncaptured_errors(Self) -&gt; Unit</pre>
@@ -1410,7 +1438,11 @@
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::submit(Self, Array[@types.Command]) -&gt; Unit raise Refused</pre>
-          <p class="decl-doc">Check every command of a finished command buffer, then hand the batch to the backend. Nothing has touched the host until the whole batch is legal.</p>
+          <p class="decl-doc">Validate and submit a raw command list supplied directly by a core caller.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Hub::submit_buffers(Self, Array[CommandBuffer]) -&gt; Unit raise Refused</pre>
+          <p class="decl-doc">Consume every command buffer, even when a submission fails validation. https://www.w3.org/TR/webgpu/#dom-gpuqueue-submit</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Hub::texture(Self, @types.TextureId) -&gt; TextureState raise Refused</pre>

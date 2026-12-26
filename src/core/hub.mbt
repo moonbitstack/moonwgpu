@@ -9,6 +9,7 @@
 /// trait object in it does the same job, and lets `Instance` and `Device` be
 /// thin handles a caller can copy freely.
 pub struct Hub {
+  priv device_id : UInt64
   backend : &@hal.Hal
   limits : @types.Limits
   features : @types.Features
@@ -124,6 +125,11 @@ pub fn Hub::clear_uncaptured_errors(self : Hub) -> Unit {
 }
 
 ///|
+// One serial per logical device on the caller's thread. Several hubs may
+// share a backend, and unrelated backends can allocate identical resource IDs.
+let last_device_id : Ref[UInt64] = Ref(0UL)
+
+///|
 /// A hub over one backend, holding the limits and features a device was
 /// created with.
 pub fn Hub::new(
@@ -131,7 +137,10 @@ pub fn Hub::new(
   limits : @types.Limits,
   features : @types.Features,
 ) -> Hub {
+  guard! last_device_id.val != 0xffff_ffff_ffff_ffffUL
+  last_device_id.val += 1UL
   {
+    device_id: last_device_id.val,
     backend,
     limits,
     features,
@@ -155,6 +164,20 @@ pub fn Hub::new(
 }
 
 ///|
+/// Require a handle of this logical device before using its backend-local ID.
+pub fn Hub::check_device(
+  self : Hub,
+  owner : Hub,
+  at : String,
+) -> Unit raise Refused {
+  require(
+    self.device_id == owner.device_id,
+    @types.InvalidResource,
+    at,
+    "a resource of this device",
+    "a resource of another device",
+  )
+}
 
 ///|
 /// Refuse everything once the device is gone, the way a lost device does.

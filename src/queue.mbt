@@ -27,6 +27,7 @@ pub fn Queue::write_buffer(
   offset~ : Int32,
   data~ : Bytes,
 ) -> Unit raise @core.Refused {
+  self.device.hub.check_device(buffer.device.hub, "buffer")
   self.device.hub.write_buffer(buffer.id, offset, data)
 }
 
@@ -72,18 +73,13 @@ pub fn Queue::on_submitted_work_done(self : Queue) -> Unit raise @core.Refused {
 }
 
 ///|
-/// Submit command buffers in order. Nothing reaches the host until every
-/// command of every buffer has passed validation.
+/// Submit command buffers from this device in order. Every submission attempt
+/// consumes all supplied buffers, even if validation fails. Record new buffers
+/// to retry. The host receives the batch only after every command is valid.
 /// https://www.w3.org/TR/webgpu/#dom-gpuqueue-submit
 pub fn Queue::submit(
   self : Queue,
   command_buffers~ : Array[CommandBuffer],
 ) -> Unit raise @core.Refused {
-  let commands = []
-  for buffer in command_buffers {
-    for command in buffer.commands {
-      commands.push(command)
-    }
-  }
-  self.device.hub.submit(commands)
+  self.device.hub.submit_buffers(command_buffers)
 }

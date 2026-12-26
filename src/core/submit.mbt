@@ -667,8 +667,47 @@ fn Hub::validate_compute_pass(
 }
 
 ///|
-/// Check every command of a finished command buffer, then hand the batch to the
-/// backend. Nothing has touched the host until the whole batch is legal.
+/// Consume every command buffer, even when a submission fails validation.
+/// https://www.w3.org/TR/webgpu/#dom-gpuqueue-submit
+pub fn Hub::submit_buffers(
+  self : Hub,
+  buffers : Array[CommandBuffer],
+) -> Unit raise Refused {
+  // Mark each handle as we go so duplicates need no lookup table.
+  let mut count = 0
+  for i, buffer in buffers {
+    if buffer.submitted || buffer.device_id != self.device_id {
+      let got = if buffer.submitted {
+        "a duplicate or previously submitted command buffer"
+      } else {
+        "a command buffer of another device"
+      }
+      for rest in buffers[i:] {
+        rest.submitted = true
+      }
+      self.ensure_alive()
+      raise invalid(
+        @types.InvalidResource,
+        "commandBuffers[\{i}]",
+        "an unused command buffer of this device",
+        got,
+      )
+    }
+    buffer.submitted = true
+    count += buffer.commands.length()
+  }
+  if buffers.length() == 1 {
+    return self.submit(buffers[0].recorded)
+  }
+  let commands = Array(capacity=count)
+  for buffer in buffers {
+    commands.append(buffer.commands)
+  }
+  self.submit(commands)
+}
+
+///|
+/// Validate and submit a raw command list supplied directly by a core caller.
 pub fn Hub::submit(
   self : Hub,
   commands : Array[@types.Command],
