@@ -117,18 +117,29 @@ pub fn validate_bind_group_layout_descriptor(
   limits : @types.Limits,
   features~ : @types.Features = @types.Features::none(),
 ) -> Unit raise Refused {
-  let seen = Map([])
+  BindGroupLayoutState::new(descriptor, limits, features~) |> ignore
+}
+
+///|
+// Reuse the index built during validation for every group and submission.
+fn BindGroupLayoutState::new(
+  descriptor : @types.BindGroupLayoutDescriptor,
+  limits : @types.Limits,
+  features~ : @types.Features = @types.Features::none(),
+) -> BindGroupLayoutState raise Refused {
+  let kinds = Map([])
   for entry in descriptor.entries {
     validate_bind_group_layout_entry(entry, limits, features)
     require(
-      seen.get(entry.binding) is None,
+      kinds.get(entry.binding) is None,
       @types.InvalidBindGroupLayout,
       "descriptor.entries.binding",
       "a binding index used once",
       entry.binding.to_string(),
     )
-    seen[entry.binding] = true
+    kinds[entry.binding] = entry.kind
   }
+  { descriptor, kinds, }
 }
 
 ///|
@@ -159,10 +170,6 @@ pub fn validate_bind_group_descriptor(
   limits : @types.Limits,
   features~ : @types.Features = @types.Features::none(),
 ) -> Unit raise Refused {
-  let declared = Map([])
-  for entry in layout.descriptor.entries {
-    declared[entry.binding] = entry
-  }
   let supplied = Map([])
   for entry in descriptor.entries {
     require(
@@ -173,7 +180,7 @@ pub fn validate_bind_group_descriptor(
       entry.binding.to_string(),
     )
     supplied[entry.binding] = true
-    let wanted = match declared.get(entry.binding) {
+    let wanted = match layout.kinds.get(entry.binding) {
       Some(wanted) => wanted
       None =>
         raise invalid(
@@ -183,7 +190,7 @@ pub fn validate_bind_group_descriptor(
           entry.binding.to_string(),
         )
     }
-    match (wanted.kind, entry.resource) {
+    match (wanted, entry.resource) {
       (Buffer(layout), Buffer(binding)) =>
         validate_buffer_binding(binding, layout, buffers, limits)
       (Sampler(layout), Sampler(id)) =>
@@ -201,14 +208,18 @@ pub fn validate_bind_group_descriptor(
         )
     }
   }
-  // Every binding the layout declares has to be supplied.
-  for entry in layout.descriptor.entries {
+  // Each supplied binding is unique and declared. Only a short group needs
+  // another pass to identify the missing binding.
+  if supplied.length() == layout.kinds.length() {
+    return
+  }
+  for binding, _ in layout.kinds {
     require(
-      supplied.get(entry.binding) is Some(_),
+      supplied.get(binding) is Some(_),
       @types.InvalidBindGroup,
       "descriptor.entries.binding",
       "an entry for every binding of the layout",
-      entry.binding.to_string(),
+      binding.to_string(),
     )
   }
 }

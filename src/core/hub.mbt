@@ -238,6 +238,24 @@ pub fn Hub::buffer(
 }
 
 ///|
+// GPU work can only use buffers the CPU has released. Check this at submit,
+// since the mapping can change after the encoder has finished.
+fn Hub::available_buffer(
+  self : Hub,
+  id : @types.BufferId,
+) -> BufferState raise Refused {
+  let state = self.buffer(id)
+  require(
+    !state.mapped,
+    @types.InvalidBufferState,
+    "buffer",
+    "an unmapped buffer",
+    "a mapped buffer",
+  )
+  state
+}
+
+///|
 /// Look up a texture the caller still holds.
 pub fn Hub::texture(
   self : Hub,
@@ -275,7 +293,11 @@ pub fn Hub::create_buffer(
   let id = self.backend.create_buffer(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
   }
-  self.buffers[id.raw()] = { descriptor, destroyed: false, mapped: false, }
+  self.buffers[id.raw()] = {
+    descriptor,
+    destroyed: false,
+    mapped: descriptor.mapped_at_creation,
+  }
   id
 }
 
@@ -289,7 +311,7 @@ pub fn Hub::write_buffer(
   data : Bytes,
 ) -> Unit raise Refused {
   self.ensure_alive()
-  let state = self.buffer(id)
+  let state = self.available_buffer(id)
   require(
     state.descriptor.usage.contains(@types.BufferUsages::copy_dst()),
     @types.InvalidBufferUsage,
@@ -308,6 +330,14 @@ pub fn Hub::write_buffer(
   )
   self.backend.write_buffer(id, offset, data) catch {
     error => raise self.report(Refused::from_hal(error))
+  }
+}
+
+///|
+/// Release a CPU mapping before the queue can use the buffer again.
+pub fn Hub::unmap_buffer(self : Hub, id : @types.BufferId) -> Unit {
+  if self.buffers.get(id.raw()) is Some(state) {
+    state.mapped = false
   }
 }
 
@@ -340,16 +370,16 @@ pub fn Hub::unmap_write(
 }
 
 ///|
-/// Read back `size` bytes at `offset`. The caller has checked that the buffer
-/// is mapped for reading; this is the native form of `getMappedRange`.
+/// Read back a range. A CPU mapping starts only after a successful read.
 pub fn Hub::read_buffer(
   self : Hub,
   id : @types.BufferId,
   offset : Int32,
   size : Int32,
+  map~ : Bool = false,
 ) -> Bytes raise Refused {
   self.ensure_alive()
-  let state = self.buffer(id)
+  let state = if map { self.available_buffer(id) } else { self.buffer(id) }
   require_int(
     offset >= 0 && offset + size <= state.descriptor.size,
     @types.InvalidCopyRange,
@@ -357,9 +387,13 @@ pub fn Hub::read_buffer(
     state.descriptor.size,
     offset + size,
   )
-  self.backend.read_buffer(id, offset, size) catch {
+  let bytes = self.backend.read_buffer(id, offset, size) catch {
     error => raise self.report(Refused::from_hal(error))
   }
+  if map {
+    state.mapped = true
+  }
+  bytes
 }
 
 ///|
@@ -616,7 +650,7 @@ pub fn Hub::create_bind_group_layout(
   descriptor : @types.BindGroupLayoutDescriptor,
 ) -> @types.BindGroupLayoutId raise Refused {
   self.ensure_alive()
-  validate_bind_group_layout_descriptor(
+  let layout = BindGroupLayoutState::new(
     descriptor,
     self.limits,
     features=self.features,
@@ -624,7 +658,7 @@ pub fn Hub::create_bind_group_layout(
   let id = self.backend.create_bind_group_layout(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
   }
-  self.bind_group_layouts[id.raw()] = { descriptor, }
+  self.bind_group_layouts[id.raw()] = layout
   id
 }
 
@@ -792,6 +826,7 @@ pub fn Hub::destroy_buffer(self : Hub, id : @types.BufferId) -> Unit {
   match self.buffers.get(id.raw()) {
     Some(state) => {
       state.destroyed = true
+      state.mapped = false
       self.backend.destroy_buffer(id)
     }
     None => ()

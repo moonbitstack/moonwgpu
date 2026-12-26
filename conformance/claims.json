@@ -77,6 +77,24 @@
       "tests": ["finish rejects unbalanced debug groups even after an unmatched pop"]
     },
     {
+      "cts": "src/webgpu/api/validation/queue/buffer_mapped.spec.ts",
+      "status": "partial",
+      "tests": [
+        "submit checks mapping at submission and consumes the whole failed batch",
+        "a buffer mapped at creation becomes available to the queue on unmap"
+      ]
+    },
+    {
+      "cts": "src/webgpu/api/validation/queue/destroyed/buffer.spec.ts",
+      "status": "partial",
+      "tests": ["submit checks a destroyed vertex buffer inside a render bundle"]
+    },
+    {
+      "cts": "src/webgpu/api/validation/queue/destroyed/query_set.spec.ts",
+      "status": "partial",
+      "tests": ["a destroyed occlusion query set matters only if the pass used it"]
+    },
+    {
       "cts": "src/webgpu/api/validation/queue/writeBuffer.spec.ts",
       "status": "partial",
       "tests": [

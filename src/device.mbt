@@ -169,10 +169,18 @@ pub fn Device::create_buffer(
     id,
     size: descriptor.size,
     usage: descriptor.usage,
-    mapped: None,
+    mapped: if descriptor.mapped_at_creation {
+      Some(Bytes::make(descriptor.size, b'\x00'))
+    } else {
+      None
+    },
     mapped_offset: 0,
-    mapped_size: 0,
-    mapped_for_write: false,
+    mapped_size: if descriptor.mapped_at_creation {
+      descriptor.size
+    } else {
+      0
+    },
+    mapped_for_write: descriptor.mapped_at_creation,
     destroyed: false,
   }
 }

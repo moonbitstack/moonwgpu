@@ -6,7 +6,7 @@
 pub struct BufferState {
   descriptor : @types.BufferDescriptor
   mut destroyed : Bool
-  mapped : Bool
+  mut mapped : Bool
 }
 
 ///|
@@ -48,6 +48,7 @@ pub struct ShaderModuleState {
 /// The state of one bind group layout.
 pub struct BindGroupLayoutState {
   descriptor : @types.BindGroupLayoutDescriptor
+  priv kinds : Map[Int32, @types.BindingLayout]
 }
 
 ///|

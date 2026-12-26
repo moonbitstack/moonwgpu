@@ -12,7 +12,7 @@ that a case of the same shape can actually be written against.
 | `claims.json` | the rules this repository mirrors, file by file, with the tests that assert them |
 | `targets.json` | what each of the four backends ran, so "it builds" is never mistaken for "it passes" |
 | `js/webgpu.mjs` | the objects, promises and error classes a suite expects, over `src/bindings/js` |
-| `js/run.mjs` | a dozen cases in the suite's shape, driven from JavaScript |
+| `js/run.mjs` | validation and read-back checks driven from JavaScript |
 
 `claims.json` is a claim about rules, not about passing: a file the suite runs
 against a real device is a file whose *validation* this library can reproduce,
@@ -24,8 +24,8 @@ and the ledger names the test that does it. `status` is one of
 - `not-applicable` — the file needs a device, a shader compiler or a swap chain,
   which is another library's question.
 
-At the pin recorded in `cts-cases.txt`, the ledger references 27 of 694 files
-and resolves 79 test names. Those files contain 193 of the 3281 indexed cases.
+At the pin recorded in `cts-cases.txt`, the ledger references 30 of 694 files
+and resolves 83 test names. Those files contain 210 of the 3281 indexed cases.
 The checker counts every case in a referenced file, including files with
 partial coverage.
 
