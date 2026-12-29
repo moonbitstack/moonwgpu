@@ -2,6 +2,8 @@
 package "moonbitstack/moonwgpu/core"
 
 import {
+  "moonbitlang/core/debug",
+  "moonbitstack/moonstl/seq",
   "moonbitstack/moonwgpu/hal",
   "moonbitstack/moonwgpu/types",
 }
@@ -67,6 +69,22 @@ pub fn Refused::message(Self) -> String
 pub fn Refused::pipeline_reason(Self) -> @types.PipelineErrorReason?
 
 // Types and methods
+pub struct BarrierPlan {
+  texture_barriers : Array[TextureBarrier]
+}
+pub fn BarrierPlan::is_empty(Self) -> Bool
+pub fn BarrierPlan::length(Self) -> Int32
+pub fn BarrierPlan::new() -> Self
+
+pub struct BarrierPlanner {
+  states : Map[SubresourceKey, UInt32]
+  pending : Array[TextureBarrier]
+}
+pub fn BarrierPlanner::flush(Self) -> BarrierPlan
+pub fn BarrierPlanner::new() -> Self
+pub fn BarrierPlanner::transition_range(Self, @types.TextureId, base_mip~ : Int32, mip_count~ : Int32, base_layer~ : Int32, layer_count~ : Int32, aspect? : @types.TextureAspect, to~ : @types.TextureUsages) -> Unit
+pub fn BarrierPlanner::transition_texture(Self, @types.TextureId, mip~ : Int32, layer~ : Int32, aspect? : @types.TextureAspect, to~ : @types.TextureUsages) -> Unit
+
 pub struct BindGroupLayoutState {
   descriptor : @types.BindGroupLayoutDescriptor
 }
@@ -186,6 +204,40 @@ pub struct SamplerState {
 
 pub struct ShaderModuleState {
   descriptor : @types.ShaderModuleDescriptor
+}
+
+pub struct SlotPool[T] {
+  map : @seq.SlotMap[T]
+}
+pub fn[T] SlotPool::contains(Self[T], @seq.SlotKey[T]) -> Bool
+pub fn[T] SlotPool::get(Self[T], @seq.SlotKey[T]) -> T?
+pub fn[T] SlotPool::insert(Self[T], T) -> @seq.SlotKey[T]
+pub fn[T] SlotPool::length(Self[T]) -> Int32
+pub fn[T] SlotPool::new(capacity? : Int32) -> Self[T]
+pub fn[T] SlotPool::remove(Self[T], @seq.SlotKey[T]) -> T?
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct SubresourceKey {
+  texture : UInt64
+  mip : Int32
+  layer : Int32
+  aspect : Int32
+}
+
+pub struct SubresourceScope {
+  textures : Map[SubresourceKey, UInt32]
+}
+pub fn SubresourceScope::new() -> Self
+pub fn SubresourceScope::use_texture(Self, @types.TextureId, mip~ : Int32, layer~ : Int32, aspect? : @types.TextureAspect, usage~ : @types.TextureUsages) -> Unit raise Refused
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TextureBarrier {
+  texture : @types.TextureId
+  mip : Int32
+  layer : Int32
+  aspect : @types.TextureAspect
+  from_usage : UInt32
+  to_usage : UInt32
 }
 
 pub struct TextureState {

@@ -1,0 +1,61 @@
+// Generated file, DON'T EDIT IT
+package "moonbitstack/moonwgpu/interop"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitstack/moonwgpu/types",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CacheFingerprint {
+  backend : String
+  vendor_id : UInt32
+  device_id : UInt32
+  driver_version : String
+}
+
+pub struct PipelineCache {
+  fingerprint : CacheFingerprint
+  entries : Map[String, Bytes]
+}
+pub fn PipelineCache::clear(Self) -> Unit
+pub fn PipelineCache::get(Self, String) -> Bytes?
+pub fn PipelineCache::insert(Self, String, Bytes) -> Unit
+pub fn PipelineCache::length(Self) -> Int32
+pub fn PipelineCache::load_bytes(CacheFingerprint, BytesView) -> (Self, Bool)
+pub fn PipelineCache::new(CacheFingerprint) -> Self
+pub fn PipelineCache::save_bytes(Self) -> Bytes
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SharedBacking {
+  DmaBuf(fd~ : Int32)
+  Win32Nt(handle~ : UInt64)
+  IoSurface(id~ : UInt32)
+  MetalBuffer(id~ : UInt64)
+  WebGpuBuffer(id~ : UInt64)
+  MemoryArena(id~ : UInt64)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SharedBufferHandle {
+  buffer : @types.BufferId
+  backing : SharedBacking
+  byte_length : Int64
+  byte_offset : Int64
+  usage_bits : UInt32
+  host_copy_bytes : Int64
+  mut exported : Bool
+}
+pub fn SharedBufferHandle::is_zero_copy(Self) -> Bool
+pub fn SharedBufferHandle::mark_exported(Self) -> Bool
+pub fn SharedBufferHandle::new(buffer~ : @types.BufferId, backing~ : SharedBacking, byte_length~ : Int64, byte_offset? : Int64, usage~ : @types.BufferUsages) -> Self
+pub fn SharedBufferHandle::reclaim(Self) -> Bool
+
+// Type aliases
+
+// Traits

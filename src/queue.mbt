@@ -31,6 +31,17 @@ pub fn Queue::write_buffer(
 }
 
 ///|
+/// Write a `BytesView` slice into a buffer before the next submission.
+pub fn Queue::write_buffer_view(
+  self : Queue,
+  buffer~ : Buffer,
+  offset~ : Int32,
+  data~ : BytesView,
+) -> Unit raise @core.Refused {
+  self.device.hub.write_buffer(buffer.id, offset, data.to_owned())
+}
+
+///|
 /// Write texels into a texture before the next submission. Unlike a copy
 /// through a buffer, these rows need no 256-byte stride.
 /// https://www.w3.org/TR/webgpu/#dom-gpuqueue-writetexture
@@ -41,6 +52,17 @@ pub fn Queue::write_texture(
   layout~ : @types.TexelCopyBufferLayout = @types.TexelCopyBufferLayout::new(),
 ) -> Unit raise @core.Refused {
   self.device.hub.write_texture(destination, data, layout)
+}
+
+///|
+/// Write a `BytesView` texel slice into a texture before the next submission.
+pub fn Queue::write_texture_view(
+  self : Queue,
+  destination~ : @types.TexelCopyTextureInfo,
+  data~ : BytesView,
+  layout~ : @types.TexelCopyBufferLayout = @types.TexelCopyBufferLayout::new(),
+) -> Unit raise @core.Refused {
+  self.device.hub.write_texture(destination, data.to_owned(), layout)
 }
 
 ///|

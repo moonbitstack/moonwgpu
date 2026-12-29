@@ -1,0 +1,4 @@
+// GPU memory suballocation, frame-ring staging belts, and transient attachment pools.
+import {
+  "moonbitstack/moonwgpu/types",
+}

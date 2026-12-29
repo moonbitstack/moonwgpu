@@ -53,12 +53,12 @@
   <main class="sheet" id="main">
     <section class="mass pagehead reveal">
       <div>
-        <span class="micro">v0.3.2 · 13 packages · 753 declarations</span>
+        <span class="micro">v0.4.0 · 15 packages · 827 declarations</span>
         <h1 data-en="The whole public face, carved once" data-zh="公开接口，一次凿定">The whole public face, carved once</h1>
         <p data-en="Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase." data-zh="由各子包的 pkg.generated.mbti 与声明旁的文档注释生成，页面与源码因此不会各说一套。可在下方按名称、类型或短语筛选。">Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase.</p>
       </div>
       <div class="pagehead-aside">
-        <b>13</b>
+        <b>15</b>
         <span data-en="packages" data-zh="子包">packages</span>
       </div>
     </section>
@@ -66,19 +66,21 @@
     <div class="docgrid">
       <aside class="rail reveal" aria-label="Packages">
         <span class="rail-title" data-en="Packages" data-zh="子包目录">Packages</span>
-        <a href="#pkg-root"><b>01</b><span>moonwgpu</span><small>205</small></a>
-          <a href="#pkg-bindings-js"><b>02</b><span>bindings/js</span><small>0</small></a>
-          <a href="#pkg-core"><b>03</b><span>core</span><small>98</small></a>
-          <a href="#pkg-hal"><b>04</b><span>hal</span><small>11</small></a>
-          <a href="#pkg-hal-dx12"><b>05</b><span>hal/dx12</span><small>1</small></a>
-          <a href="#pkg-hal-gles"><b>06</b><span>hal/gles</span><small>16</small></a>
-          <a href="#pkg-hal-memory"><b>07</b><span>hal/memory</span><small>11</small></a>
-          <a href="#pkg-hal-metal"><b>08</b><span>hal/metal</span><small>41</small></a>
-          <a href="#pkg-hal-vulkan"><b>09</b><span>hal/vulkan</span><small>21</small></a>
-          <a href="#pkg-laws"><b>10</b><span>laws</span><small>4</small></a>
-          <a href="#pkg-shaders"><b>11</b><span>shaders</span><small>5</small></a>
-          <a href="#pkg-types"><b>12</b><span>types</span><small>339</small></a>
-          <a href="#pkg-web"><b>13</b><span>web</span><small>1</small></a>
+        <a href="#pkg-root"><b>01</b><span>moonwgpu</span><small>207</small></a>
+          <a href="#pkg-alloc"><b>02</b><span>alloc</span><small>24</small></a>
+          <a href="#pkg-bindings-js"><b>03</b><span>bindings/js</span><small>0</small></a>
+          <a href="#pkg-core"><b>04</b><span>core</span><small>119</small></a>
+          <a href="#pkg-hal"><b>05</b><span>hal</span><small>11</small></a>
+          <a href="#pkg-hal-dx12"><b>06</b><span>hal/dx12</span><small>1</small></a>
+          <a href="#pkg-hal-gles"><b>07</b><span>hal/gles</span><small>16</small></a>
+          <a href="#pkg-hal-memory"><b>08</b><span>hal/memory</span><small>11</small></a>
+          <a href="#pkg-hal-metal"><b>09</b><span>hal/metal</span><small>41</small></a>
+          <a href="#pkg-hal-vulkan"><b>10</b><span>hal/vulkan</span><small>21</small></a>
+          <a href="#pkg-interop"><b>11</b><span>interop</span><small>15</small></a>
+          <a href="#pkg-laws"><b>12</b><span>laws</span><small>16</small></a>
+          <a href="#pkg-shaders"><b>13</b><span>shaders</span><small>5</small></a>
+          <a href="#pkg-types"><b>14</b><span>types</span><small>339</small></a>
+          <a href="#pkg-web"><b>15</b><span>web</span><small>1</small></a>
       </aside>
 
       <div class="docbody">
@@ -93,7 +95,7 @@
         <header class="pkg-head">
           <span class="pkg-index">01</span>
           <h2>moonbitstack/moonwgpu</h2>
-          <span class="micro micro--bare">205 items</span>
+          <span class="micro micro--bare">207 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct Adapter {
@@ -700,8 +702,16 @@
           <p class="decl-doc">Write bytes into a buffer before the next submission. https://www.w3.org/TR/webgpu/#dom-gpuqueue-writebuffer</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Queue::write_buffer_view(Self, buffer~ : Buffer, offset~ : Int32, data~ : BytesView) -&gt; Unit raise @core.Refused</pre>
+          <p class="decl-doc">Write a `BytesView` slice into a buffer before the next submission.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Queue::write_texture(Self, destination~ : @types.TexelCopyTextureInfo, data~ : Bytes, layout? : @types.TexelCopyBufferLayout) -&gt; Unit raise @core.Refused</pre>
           <p class="decl-doc">Write texels into a texture before the next submission. Unlike a copy through a buffer, these rows need no 256-byte stride. https://www.w3.org/TR/webgpu/#dom-gpuqueue-writetexture</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Queue::write_texture_view(Self, destination~ : @types.TexelCopyTextureInfo, data~ : BytesView, layout? : @types.TexelCopyBufferLayout) -&gt; Unit raise @core.Refused</pre>
+          <p class="decl-doc">Write a `BytesView` texel slice into a texture before the next submission.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct RenderBundleEncoder {
@@ -1038,9 +1048,134 @@
           <p class="decl-doc">The texture the view stands on.</p>
         </div>
       </section>
-      <section class="pkg" id="pkg-bindings-js" data-pkg="moonbitstack/moonwgpu/bindings/js">
+      <section class="pkg" id="pkg-alloc" data-pkg="moonbitstack/moonwgpu/alloc">
         <header class="pkg-head">
           <span class="pkg-index">02</span>
+          <h2>moonbitstack/moonwgpu/alloc</h2>
+          <span class="micro micro--bare">24 items</span>
+        </header>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct BeltAllocation {
+  chunk_id : Int32
+  offset : Int32
+  size : Int32
+}</pre>
+          <p class="decl-doc">A reservation carved from a `StagingBelt` chunk for one frame upload.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct SlabAllocator {
+  slab_size : Int32
+  // private fields
+}</pre>
+          <p class="decl-doc">First-fit coalescing slab suballocator over fixed-size arena blocks. Reduces driver buffer/memory allocations by carving small aligned regions out of large slabs and merging adjacent spans on `free`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SlabAllocator::alloc(Self, size~ : Int32, alignment? : Int32) -&gt; SlabSlice?</pre>
+          <p class="decl-doc">Allocate an aligned region of `size` bytes, opening a new slab if needed.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SlabAllocator::free(Self, SlabSlice) -&gt; Bool</pre>
+          <p class="decl-doc">Return a previously allocated slice to its slab and coalesce adjacent free spans.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SlabAllocator::new(slab_size? : Int32) -&gt; Self</pre>
+          <p class="decl-doc">Create a slab allocator with default `slab_size` bytes per block.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SlabAllocator::slab_count(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Number of backing slabs currently allocated.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SlabAllocator::total_capacity(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Total capacity bytes across all backing slabs.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SlabAllocator::used_bytes(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Total bytes currently reserved across all slabs.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct SlabSlice {
+  slab_index : Int32
+  offset : Int32
+  size : Int32
+  alignment : Int32
+}</pre>
+          <p class="decl-doc">A suballocated region inside a larger device memory slab.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct StagingBelt {
+  chunk_size : Int32
+  alignment : Int32
+  // private fields
+}</pre>
+          <p class="decl-doc">Ring-like staging buffer belt for frequent small uniform/vertex uploads. Chunks are carved sequentially while open, moved to `in_flight` on `finish`, and reclaimed in `recall` so steady-state frame rendering creates zero new backing buffers.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn StagingBelt::finish(Self) -&gt; Unit</pre>
+          <p class="decl-doc">Seal all active chunks for submission; call `recall` once GPU work finishes.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn StagingBelt::free_chunk_count(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Number of idle chunks waiting for reuse.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn StagingBelt::new(chunk_size? : Int32, alignment? : Int32) -&gt; Self</pre>
+          <p class="decl-doc">Create a staging belt with the given chunk size and alignment.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn StagingBelt::recall(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Reclaim all sealed chunks back into the free pool for reuse on future frames.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn StagingBelt::reserve(Self, size~ : Int32) -&gt; BeltAllocation?</pre>
+          <p class="decl-doc">Reserve `size` aligned bytes from an active chunk, recycling a free chunk before allocating a new one.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn StagingBelt::total_chunks_created(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Total number of backing chunks ever created by this belt.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct TransientKey {
+  width : Int32
+  height : Int32
+  sample_count : Int32
+  format : @types.TextureFormat
+  usage_bits : UInt32
+}</pre>
+          <p class="decl-doc">Key describing a transient render/compute attachment slot.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn TransientKey::new(width~ : Int32, height~ : Int32, sample_count? : Int32, format~ : @types.TextureFormat, usage~ : @types.TextureUsages) -&gt; Self</pre>
+          <p class="decl-doc">Build a transient attachment key from dimensions, sample count, format, and usage.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>type TransientPool</pre>
+          <p class="decl-doc">Frame-scoped cache for reusable transient render targets and depth buffers.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn TransientPool::acquire(Self, TransientKey) -&gt; UInt64</pre>
+          <p class="decl-doc">Acquire a handle matching `key`, reusing an idle entry when available.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn TransientPool::advance_frame(Self, max_idle_frames? : Int64) -&gt; Int32</pre>
+          <p class="decl-doc">Advance the pool clock and evict idle entries older than `max_idle_frames`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn TransientPool::entry_count(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Total number of tracked transient handles (in-use plus idle).</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn TransientPool::new() -&gt; Self</pre>
+          <p class="decl-doc">Create an empty transient attachment pool.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn TransientPool::release(Self, UInt64) -&gt; Bool</pre>
+          <p class="decl-doc">Mark a handle idle so subsequent frames can reuse it without reallocating.</p>
+        </div>
+      </section>
+      <section class="pkg" id="pkg-bindings-js" data-pkg="moonbitstack/moonwgpu/bindings/js">
+        <header class="pkg-head">
+          <span class="pkg-index">03</span>
           <h2>moonbitstack/moonwgpu/bindings/js</h2>
           <span class="micro micro--bare">0 items</span>
         </header>
@@ -1048,9 +1183,9 @@
       </section>
       <section class="pkg" id="pkg-core" data-pkg="moonbitstack/moonwgpu/core">
         <header class="pkg-head">
-          <span class="pkg-index">03</span>
+          <span class="pkg-index">04</span>
           <h2>moonbitstack/moonwgpu/core</h2>
-          <span class="micro micro--bare">98 items</span>
+          <span class="micro micro--bare">119 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub const COPY_BYTES_PER_ROW_ALIGNMENT : Int32 = 256</pre>
@@ -1167,6 +1302,47 @@
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Refused::pipeline_reason(Self) -&gt; @types.PipelineErrorReason?</pre>
           <p class="decl-doc">How a refusal reads to a caller of `createRenderPipelineAsync` and its compute twin: `GPUPipelineError` carries a reason, and the two classes that can resolve that promise are the ones this reports.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct BarrierPlan {
+  texture_barriers : Array[TextureBarrier]
+}</pre>
+          <p class="decl-doc">Planned batch of subresource transitions to emit before a pass or copy.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn BarrierPlan::is_empty(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Whether the plan contains no transitions.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn BarrierPlan::length(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Total number of transitions in the plan.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn BarrierPlan::new() -&gt; Self</pre>
+          <p class="decl-doc">Create an empty barrier plan.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct BarrierPlanner {
+  states : Map[SubresourceKey, UInt32]
+  pending : Array[TextureBarrier]
+}</pre>
+          <p class="decl-doc">Subresource-granular usage tracker that synthesizes `BarrierPlan` transitions per `(mip_level, array_layer, aspect)` and allows disjoint mips/layers to be used with different usages in the same pass.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn BarrierPlanner::flush(Self) -&gt; BarrierPlan</pre>
+          <p class="decl-doc">Drain queued transitions into a `BarrierPlan`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn BarrierPlanner::new() -&gt; Self</pre>
+          <p class="decl-doc">Create a new subresource barrier planner.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn BarrierPlanner::transition_range(Self, @types.TextureId, base_mip~ : Int32, mip_count~ : Int32, base_layer~ : Int32, layer_count~ : Int32, aspect? : @types.TextureAspect, to~ : @types.TextureUsages) -&gt; Unit</pre>
+          <p class="decl-doc">Transition a rectangular `(mip, layer)` subresource range.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn BarrierPlanner::transition_texture(Self, @types.TextureId, mip~ : Int32, layer~ : Int32, aspect? : @types.TextureAspect, to~ : @types.TextureUsages) -&gt; Unit</pre>
+          <p class="decl-doc">Record a subresource usage transition and queue a barrier if the usage changes or involves a write hazard.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct BindGroupLayoutState {
@@ -1457,6 +1633,70 @@
           <p class="decl-doc">The state of one shader module.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct SlotPool[T] {
+  map : @seq.SlotMap[T]
+}</pre>
+          <p class="decl-doc">Generational slot pool backed by `@moonstl/seq.SlotMap`. Each inserted resource receives a `(index, generation)` key so freeing and reusing a slot raises its generation and stale handles can never alias a newly allocated resource.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[T] SlotPool::contains(Self[T], @seq.SlotKey[T]) -&gt; Bool</pre>
+          <p class="decl-doc">Whether `key` currently refers to a live slot occupant.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[T] SlotPool::get(Self[T], @seq.SlotKey[T]) -&gt; T?</pre>
+          <p class="decl-doc">Look up a live entry; stale handles from earlier generations return `None`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[T] SlotPool::insert(Self[T], T) -&gt; @seq.SlotKey[T]</pre>
+          <p class="decl-doc">Insert a value and return its unique generational handle.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[T] SlotPool::length(Self[T]) -&gt; Int32</pre>
+          <p class="decl-doc">Number of currently live entries in the pool.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[T] SlotPool::new(capacity? : Int32) -&gt; Self[T]</pre>
+          <p class="decl-doc">Create an empty generational slot pool.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn[T] SlotPool::remove(Self[T], @seq.SlotKey[T]) -&gt; T?</pre>
+          <p class="decl-doc">Remove a live entry by generational handle, invalidating that handle.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct SubresourceKey {
+  texture : UInt64
+  mip : Int32
+  layer : Int32
+  aspect : Int32
+}</pre>
+          <p class="decl-doc">Discrete subresource coordinate `(mip_level, array_layer, aspect)`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct SubresourceScope {
+  textures : Map[SubresourceKey, UInt32]
+}</pre>
+          <p class="decl-doc">Per-pass subresource usage scope allowing disjoint `(mip, layer)` access on the same texture while rejecting same-subresource read/write conflicts.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SubresourceScope::new() -&gt; Self</pre>
+          <p class="decl-doc">Create an empty subresource usage scope.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SubresourceScope::use_texture(Self, @types.TextureId, mip~ : Int32, layer~ : Int32, aspect? : @types.TextureAspect, usage~ : @types.TextureUsages) -&gt; Unit raise Refused</pre>
+          <p class="decl-doc">Record a subresource use inside a pass, refusing read/write or write/write conflicts on the exact same `(texture, mip, layer, aspect)`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct TextureBarrier {
+  texture : @types.TextureId
+  mip : Int32
+  layer : Int32
+  aspect : @types.TextureAspect
+  from_usage : UInt32
+  to_usage : UInt32
+}</pre>
+          <p class="decl-doc">Pipeline barrier transition emitted when a subresource changes usage.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct TextureState {
   descriptor : @types.TextureDescriptor
   mut destroyed : Bool
@@ -1498,7 +1738,7 @@
       </section>
       <section class="pkg" id="pkg-hal" data-pkg="moonbitstack/moonwgpu/hal">
         <header class="pkg-head">
-          <span class="pkg-index">04</span>
+          <span class="pkg-index">05</span>
           <h2>moonbitstack/moonwgpu/hal</h2>
           <span class="micro micro--bare">11 items</span>
         </header>
@@ -1588,7 +1828,7 @@
       </section>
       <section class="pkg" id="pkg-hal-dx12" data-pkg="moonbitstack/moonwgpu/hal/dx12">
         <header class="pkg-head">
-          <span class="pkg-index">05</span>
+          <span class="pkg-index">06</span>
           <h2>moonbitstack/moonwgpu/hal/dx12</h2>
           <span class="micro micro--bare">1 items</span>
         </header>
@@ -1599,7 +1839,7 @@
       </section>
       <section class="pkg" id="pkg-hal-gles" data-pkg="moonbitstack/moonwgpu/hal/gles">
         <header class="pkg-head">
-          <span class="pkg-index">06</span>
+          <span class="pkg-index">07</span>
           <h2>moonbitstack/moonwgpu/hal/gles</h2>
           <span class="micro micro--bare">16 items</span>
         </header>
@@ -1698,7 +1938,7 @@
       </section>
       <section class="pkg" id="pkg-hal-memory" data-pkg="moonbitstack/moonwgpu/hal/memory">
         <header class="pkg-head">
-          <span class="pkg-index">07</span>
+          <span class="pkg-index">08</span>
           <h2>moonbitstack/moonwgpu/hal/memory</h2>
           <span class="micro micro--bare">11 items</span>
         </header>
@@ -1779,7 +2019,7 @@
       </section>
       <section class="pkg" id="pkg-hal-metal" data-pkg="moonbitstack/moonwgpu/hal/metal">
         <header class="pkg-head">
-          <span class="pkg-index">08</span>
+          <span class="pkg-index">09</span>
           <h2>moonbitstack/moonwgpu/hal/metal</h2>
           <span class="micro micro--bare">41 items</span>
         </header>
@@ -2044,7 +2284,7 @@
       </section>
       <section class="pkg" id="pkg-hal-vulkan" data-pkg="moonbitstack/moonwgpu/hal/vulkan">
         <header class="pkg-head">
-          <span class="pkg-index">09</span>
+          <span class="pkg-index">10</span>
           <h2>moonbitstack/moonwgpu/hal/vulkan</h2>
           <span class="micro micro--bare">21 items</span>
         </header>
@@ -2183,19 +2423,117 @@
 }</pre>
         </div>
       </section>
+      <section class="pkg" id="pkg-interop" data-pkg="moonbitstack/moonwgpu/interop">
+        <header class="pkg-head">
+          <span class="pkg-index">11</span>
+          <h2>moonbitstack/moonwgpu/interop</h2>
+          <span class="micro micro--bare">15 items</span>
+        </header>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct CacheFingerprint {
+  backend : String
+  vendor_id : UInt32
+  device_id : UInt32
+  driver_version : String
+}</pre>
+          <p class="decl-doc">Device identity fingerprint that binds a pipeline cache to a compatible driver.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct PipelineCache {
+  fingerprint : CacheFingerprint
+  entries : Map[String, Bytes]
+}</pre>
+          <p class="decl-doc">Deterministic serializable pipeline binary cache with header validation. Corrupted or mismatched blobs fall back to an empty cache instead of crashing callers during cold start.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn PipelineCache::clear(Self) -&gt; Unit</pre>
+          <p class="decl-doc">Clear all cached pipeline entries.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn PipelineCache::get(Self, String) -&gt; Bytes?</pre>
+          <p class="decl-doc">Look up compiled pipeline bytes by `key`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn PipelineCache::insert(Self, String, Bytes) -&gt; Unit</pre>
+          <p class="decl-doc">Store compiled pipeline bytes under `key`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn PipelineCache::length(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Number of cached pipeline binaries.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn PipelineCache::load_bytes(CacheFingerprint, BytesView) -&gt; (Self, Bool)</pre>
+          <p class="decl-doc">Restore a pipeline cache from `data`, returning an empty cache if the header, version, fingerprint, or payload is invalid.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn PipelineCache::new(CacheFingerprint) -&gt; Self</pre>
+          <p class="decl-doc">Create an empty pipeline cache bound to `fingerprint`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn PipelineCache::save_bytes(Self) -&gt; Bytes</pre>
+          <p class="decl-doc">Serialize the cache header, fingerprint, and all pipeline entries.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum SharedBacking {
+  DmaBuf(fd~ : Int32)
+  Win32Nt(handle~ : UInt64)
+  IoSurface(id~ : UInt32)
+  MetalBuffer(id~ : UInt64)
+  WebGpuBuffer(id~ : UInt64)
+  MemoryArena(id~ : UInt64)
+}</pre>
+          <p class="decl-doc">Native/browser backing transport for a zero-copy shared GPU buffer.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct SharedBufferHandle {
+  buffer : @types.BufferId
+  backing : SharedBacking
+  byte_length : Int64
+  byte_offset : Int64
+  usage_bits : UInt32
+  host_copy_bytes : Int64
+  mut exported : Bool
+}</pre>
+          <p class="decl-doc">Descriptor for exporting/importing a GPU buffer across WebGPU, WebNN, or tensor runtimes without copying through host memory.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SharedBufferHandle::is_zero_copy(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Verify the handle stays zero-copy and spans a non-negative byte region.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SharedBufferHandle::mark_exported(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Mark ownership exported to a peer accelerator (e.g. WebNN `MLTensor`).</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SharedBufferHandle::new(buffer~ : @types.BufferId, backing~ : SharedBacking, byte_length~ : Int64, byte_offset? : Int64, usage~ : @types.BufferUsages) -&gt; Self</pre>
+          <p class="decl-doc">Create a zero-copy shared residency handle (`host_copy_bytes == 0`).</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SharedBufferHandle::reclaim(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Reclaim ownership back from a peer accelerator.</p>
+        </div>
+      </section>
       <section class="pkg" id="pkg-laws" data-pkg="moonbitstack/moonwgpu/laws">
         <header class="pkg-head">
-          <span class="pkg-index">10</span>
+          <span class="pkg-index">12</span>
           <h2>moonbitstack/moonwgpu/laws</h2>
-          <span class="micro micro--bare">4 items</span>
+          <span class="micro micro--bare">16 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn align_copy_bytes_per_row(Int32) -&gt; Int32</pre>
           <p class="decl-doc">Align a copy row byte count up to WebGPU's 256-byte `COPY_BYTES_PER_ROW_ALIGNMENT`.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn align_storage_offset(Int32) -&gt; Int32</pre>
+          <p class="decl-doc">Align a storage buffer dynamic offset up to 256 bytes.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn align_uniform_offset(Int32) -&gt; Int32</pre>
           <p class="decl-doc">Align a uniform buffer dynamic offset up to 256 bytes.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn belt_slice_fits(Int32, Int32, Int32) -&gt; Bool</pre>
+          <p class="decl-doc">Check whether a staging belt allocation at `cursor` stays within chunk `capacity`.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn bind_group_slot_valid(Int32, Int32) -&gt; Bool</pre>
@@ -2205,10 +2543,50 @@
           <pre class="decl-sig" data-nocheck>pub fn buffer_range_in_bounds(Int32, Int32, Int32) -&gt; Bool</pre>
           <p class="decl-doc">Check whether a buffer slice `[offset, offset + size)` fits within `total` bytes.</p>
         </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn indirect_draw_in_bounds(Int32, Int32, Int32) -&gt; Bool</pre>
+          <p class="decl-doc">Verify a 16-byte-aligned indirect draw argument buffer offset stays within bounds.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn limit_exceeded(Int32, Int32) -&gt; Bool</pre>
+          <p class="decl-doc">Check whether a requested limit exceeds the adapter ceiling.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn negotiate_limit(Int32, Int32) -&gt; Int32</pre>
+          <p class="decl-doc">Negotiate a device limit monotonically: never exceeds the adapter ceiling.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn next_slot_epoch(Int32) -&gt; Int32</pre>
+          <p class="decl-doc">Advance a generational slot epoch strictly without aliasing the previous epoch.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn ranges_disjoint(Int32, Int32, Int32, Int32) -&gt; Bool</pre>
+          <p class="decl-doc">Verify two half-open ranges `[start_a, start_a + len_a)` and `[start_b, start_b + len_b)` do not overlap.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn slot_handle_live(Int32, Int32) -&gt; Bool</pre>
+          <p class="decl-doc">Check whether a generational handle matches the live slot epoch.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn subresource_index(Int32, Int32, Int32, Int32) -&gt; Int32</pre>
+          <p class="decl-doc">Flatten a subresource coordinate `(mip, layer)` for a texture with `mip_count` levels.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn subresources_disjoint(Int32, Int32, Int32, Int32, Int32) -&gt; Bool</pre>
+          <p class="decl-doc">Verify two distinct `(mip, layer)` subresources flatten to distinct indices.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn usage_scope_safe(Bool, Bool, Bool) -&gt; Bool</pre>
+          <p class="decl-doc">Check whether two pass usages are race-free (either both read-only or on disjoint subresources).</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn zero_copy_valid(Int32) -&gt; Bool</pre>
+          <p class="decl-doc">Verify zero-copy interop reports zero host copy bytes.</p>
+        </div>
       </section>
       <section class="pkg" id="pkg-shaders" data-pkg="moonbitstack/moonwgpu/shaders">
         <header class="pkg-head">
-          <span class="pkg-index">11</span>
+          <span class="pkg-index">13</span>
           <h2>moonbitstack/moonwgpu/shaders</h2>
           <span class="micro micro--bare">5 items</span>
         </header>
@@ -2235,7 +2613,7 @@
       </section>
       <section class="pkg" id="pkg-types" data-pkg="moonbitstack/moonwgpu/types">
         <header class="pkg-head">
-          <span class="pkg-index">12</span>
+          <span class="pkg-index">14</span>
           <h2>moonbitstack/moonwgpu/types</h2>
           <span class="micro micro--bare">339 items</span>
         </header>
@@ -4071,7 +4449,7 @@
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn TextureFormat::info(Self) -&gt; FormatInfo</pre>
-          <p class="decl-doc">The capabilities of `self`.</p>
+          <p class="decl-doc">Capabilities of `self`.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn TextureFormat::name(Self) -&gt; String</pre>
@@ -4331,7 +4709,7 @@
       </section>
       <section class="pkg" id="pkg-web" data-pkg="moonbitstack/moonwgpu/web">
         <header class="pkg-head">
-          <span class="pkg-index">13</span>
+          <span class="pkg-index">15</span>
           <h2>moonbitstack/moonwgpu/web</h2>
           <span class="micro micro--bare">1 items</span>
         </header>
@@ -4347,7 +4725,7 @@
 
   <footer class="plinth">
     <div class="plinth-inner">
-      <span>moonwgpu · v0.3.2 · Apache-2.0</span>
+      <span>moonwgpu · v0.4.0 · Apache-2.0</span>
       <div class="plinth-links">
         <a href="./" data-en="Monolith" data-zh="凿石">Monolith</a>
         <a href="./guide.html" data-en="Guide" data-zh="指南">Guide</a>

@@ -1,0 +1,71 @@
+// Generated file, DON'T EDIT IT
+package "moonbitstack/moonwgpu/alloc"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitstack/moonwgpu/types",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BeltAllocation {
+  chunk_id : Int32
+  offset : Int32
+  size : Int32
+}
+
+pub struct SlabAllocator {
+  slab_size : Int32
+  // private fields
+}
+pub fn SlabAllocator::alloc(Self, size~ : Int32, alignment? : Int32) -> SlabSlice?
+pub fn SlabAllocator::free(Self, SlabSlice) -> Bool
+pub fn SlabAllocator::new(slab_size? : Int32) -> Self
+pub fn SlabAllocator::slab_count(Self) -> Int32
+pub fn SlabAllocator::total_capacity(Self) -> Int32
+pub fn SlabAllocator::used_bytes(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SlabSlice {
+  slab_index : Int32
+  offset : Int32
+  size : Int32
+  alignment : Int32
+}
+
+pub struct StagingBelt {
+  chunk_size : Int32
+  alignment : Int32
+  // private fields
+}
+pub fn StagingBelt::finish(Self) -> Unit
+pub fn StagingBelt::free_chunk_count(Self) -> Int32
+pub fn StagingBelt::new(chunk_size? : Int32, alignment? : Int32) -> Self
+pub fn StagingBelt::recall(Self) -> Int32
+pub fn StagingBelt::reserve(Self, size~ : Int32) -> BeltAllocation?
+pub fn StagingBelt::total_chunks_created(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TransientKey {
+  width : Int32
+  height : Int32
+  sample_count : Int32
+  format : @types.TextureFormat
+  usage_bits : UInt32
+}
+pub fn TransientKey::new(width~ : Int32, height~ : Int32, sample_count? : Int32, format~ : @types.TextureFormat, usage~ : @types.TextureUsages) -> Self
+
+type TransientPool
+pub fn TransientPool::acquire(Self, TransientKey) -> UInt64
+pub fn TransientPool::advance_frame(Self, max_idle_frames? : Int64) -> Int32
+pub fn TransientPool::entry_count(Self) -> Int32
+pub fn TransientPool::new() -> Self
+pub fn TransientPool::release(Self, UInt64) -> Bool
+
+// Type aliases
+
+// Traits

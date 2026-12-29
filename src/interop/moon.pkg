@@ -1,0 +1,5 @@
+// Pipeline binary cache persistence and zero-copy GPU/NPU shared buffer residency handles.
+import {
+  "moonbitstack/moonwgpu/types",
+  "moonbitlang/core/encoding/utf8",
+}
