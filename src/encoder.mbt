@@ -2,13 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
-/// A finished command buffer: the commands one encoder recorded, ready for
-/// `queue.submit`.
-#derive(Debug)
-pub(all) struct CommandBuffer {
-  label : String
-  commands : Array[@types.Command]
-}
+pub using @core {type CommandBuffer}
 
 ///|
 /// Records commands into a command buffer.
@@ -41,6 +35,8 @@ pub fn CommandEncoder::copy_buffer_to_buffer(
   destination_offset~ : Int32,
   size~ : Int32,
 ) -> Unit raise @core.Refused {
+  self.frame.check_device(source.device.hub, "source")
+  self.frame.check_device(destination.device.hub, "destination")
   self.frame.record(
     @types.Command::CopyBufferToBuffer({
       source: source.id,
@@ -99,6 +95,7 @@ pub fn CommandEncoder::clear_buffer(
   offset~ : Int32 = 0,
   size? : Int32,
 ) -> Unit raise @core.Refused {
+  self.frame.check_device(buffer.device.hub, "buffer")
   let size = match size {
     Some(size) => size
     None => buffer.size - offset
@@ -118,6 +115,7 @@ pub fn CommandEncoder::clear_texture(
   size? : @types.Extent3d,
   aspect~ : @types.TextureAspect = @types.TextureAspect::All,
 ) -> Unit raise @core.Refused {
+  self.frame.check_device(texture.device.hub, "texture")
   let size = match size {
     Some(size) => size
     None =>
@@ -148,6 +146,8 @@ pub fn CommandEncoder::resolve_query_set(
   destination~ : Buffer,
   destination_offset~ : Int32 = 0,
 ) -> Unit raise @core.Refused {
+  self.frame.check_device(query_set.device.hub, "querySet")
+  self.frame.check_device(destination.device.hub, "destination")
   self.frame.record(
     @types.Command::ResolveQuerySet({
       query_set: query_set.id,
@@ -177,7 +177,7 @@ pub fn CommandEncoder::push_debug_group(
   group_label~ : String,
 ) -> Unit raise @core.Refused {
   ignore(group_label)
-  self.frame.check("pushDebugGroup")
+  self.frame.push_debug_group()
 }
 
 ///|
@@ -185,7 +185,7 @@ pub fn CommandEncoder::push_debug_group(
 pub fn CommandEncoder::pop_debug_group(
   self : CommandEncoder,
 ) -> Unit raise @core.Refused {
-  self.frame.check("popDebugGroup")
+  self.frame.pop_debug_group()
 }
 
 ///|
@@ -222,10 +222,10 @@ pub fn CommandEncoder::begin_compute_pass(
 }
 
 ///|
-/// Finish the encoder and hand over the commands.
+/// Finish the encoder once. Even a failed finish ends recording.
 /// https://www.w3.org/TR/webgpu/#dom-gpucommandencoder-finish
 pub fn CommandEncoder::finish(
   self : CommandEncoder,
 ) -> CommandBuffer raise @core.Refused {
-  { label: self.label, commands: self.frame.finish(), }
+  self.frame.finish_buffer(label=self.label)
 }

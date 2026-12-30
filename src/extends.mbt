@@ -27,8 +27,4 @@ pub extend DeviceDescriptor with @debug.Debug::{to_repr}
 
 ///|
 #doc(hidden)
-pub extend CommandBuffer with @debug.Debug::{to_repr}
-
-///|
-#doc(hidden)
 pub extend RenderBundleEncoderDescriptor with @debug.Debug::{to_repr}

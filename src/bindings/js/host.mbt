@@ -215,6 +215,7 @@ fn Host::dispatch(
         descriptor=@types.BufferDescriptor::new(
           size=a,
           usage=@types.BufferUsages::from_bits(b.reinterpret_as_uint()),
+          mapped_at_creation=c != 0,
         ),
       )
       self.buffers.push(Some(buffer))

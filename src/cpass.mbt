@@ -52,6 +52,7 @@ pub fn RenderPassEncoder::write_timestamp(
   query_index~ : Int32,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(query_set.device.hub, "writeTimestamp.querySet")
   self.commands.push(
     @types.RenderCommand::WriteTimestamp({
       query_set: query_set.id,
@@ -117,6 +118,7 @@ pub fn ComputePassEncoder::set_pipeline(
   pipeline~ : ComputePipeline,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(pipeline.device.hub, "setPipeline")
   self.commands.push(@types.ComputeCommand::SetPipeline(pipeline.id))
 }
 
@@ -129,6 +131,7 @@ pub fn ComputePassEncoder::set_bind_group(
   dynamic_offsets~ : Array[Int32] = [],
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(bind_group.device.hub, "setBindGroup")
   self.commands.push(
     @types.ComputeCommand::SetBindGroup({
       index,
@@ -174,6 +177,10 @@ pub fn ComputePassEncoder::dispatch_workgroups_indirect(
   offset~ : Int32 = 0,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(
+    buffer.device.hub,
+    "dispatchWorkgroupsIndirect.buffer",
+  )
   self.commands.push(
     @types.ComputeCommand::DispatchWorkgroupsIndirect({
       buffer: buffer.id,
@@ -219,6 +226,7 @@ pub fn ComputePassEncoder::write_timestamp(
   query_index~ : Int32,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.frame.check_device(query_set.device.hub, "writeTimestamp.querySet")
   self.commands.push(
     @types.ComputeCommand::WriteTimestamp({
       query_set: query_set.id,

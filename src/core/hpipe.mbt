@@ -165,6 +165,7 @@ pub fn Hub::destroy_buffer(self : Hub, id : @types.BufferId) -> Unit {
   match self.buffers.get(id.raw()) {
     Some(state) => {
       state.destroyed = true
+      state.mapped = false
       self.backend.destroy_buffer(id)
     }
     None => ()

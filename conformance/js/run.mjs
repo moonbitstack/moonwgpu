@@ -103,6 +103,21 @@ await check('a size that is not a multiple of four is legal unless it is mapped 
   buffer.destroy();
 });
 
+await check('a buffer mapped at creation rejects queue writes until unmap', async () => {
+  const buffer = device.createBuffer({ size: 4, usage: MAP_READ | COPY_DST, mappedAtCreation: true });
+  assert(buffer.mapState === 'mapped', 'missing initial mapping');
+  new Uint8Array(buffer.getMappedRange()).set([1, 2, 3, 4]);
+  device.pushErrorScope('validation');
+  device.queue.writeBuffer(buffer, 0, new Uint8Array(4));
+  const error = await device.popErrorScope();
+  assert(error instanceof GPUValidationError, `the scope saw ${error}`);
+  buffer.unmap();
+  await buffer.mapAsync(MAP_READ);
+  assert(new Uint8Array(buffer.getMappedRange())[3] === 4, 'missing initial data');
+  buffer.unmap();
+  buffer.destroy();
+});
+
 await check('an unaligned mapping offset rejects and is scoped', async () => {
   const buffer = device.createBuffer({ size: 16, usage: MAP_READ | COPY_DST });
   device.queue.writeBuffer(buffer, 0, new Uint8Array(16));

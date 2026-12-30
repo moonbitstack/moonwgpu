@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 ///|
-/// Read back `size` bytes at `offset`. The caller has checked that the buffer
-/// is mapped for reading; this is the native form of `getMappedRange`.
+/// Read back a range. A CPU mapping starts only after a successful read.
 pub fn Hub::read_buffer(
   self : Hub,
   id : @types.BufferId,
   offset : Int32,
   size : Int32,
+  map~ : Bool = false,
 ) -> Bytes raise Refused {
   self.ensure_alive()
-  let state = self.buffer(id)
+  let state = if map { self.available_buffer(id) } else { self.buffer(id) }
   require_int(
     offset >= 0 && offset + size <= state.descriptor.size,
     @types.InvalidCopyRange,
@@ -19,9 +19,13 @@ pub fn Hub::read_buffer(
     state.descriptor.size,
     offset + size,
   )
-  self.backend.read_buffer(id, offset, size) catch {
+  let bytes = self.backend.read_buffer(id, offset, size) catch {
     error => raise self.report(Refused::from_hal(error))
   }
+  if map {
+    state.mapped = true
+  }
+  bytes
 }
 
 ///|
@@ -278,7 +282,7 @@ pub fn Hub::create_bind_group_layout(
   descriptor : @types.BindGroupLayoutDescriptor,
 ) -> @types.BindGroupLayoutId raise Refused {
   self.ensure_alive()
-  validate_bind_group_layout_descriptor(
+  let layout = BindGroupLayoutState::new(
     descriptor,
     self.limits,
     features=self.features,
@@ -286,6 +290,6 @@ pub fn Hub::create_bind_group_layout(
   let id = self.backend.create_bind_group_layout(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
   }
-  self.bind_group_layouts[id.raw()] = { descriptor, }
+  self.bind_group_layouts[id.raw()] = layout
   id
 }

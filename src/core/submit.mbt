@@ -186,20 +186,7 @@ fn Hub::touch_bind_group(
         id.raw().to_string(),
       )
   }
-  let layouts = match self.bind_group_layouts.get(group.layout.raw()) {
-    Some(layout) => layout
-    None =>
-      raise invalid(
-        @types.InvalidResource,
-        "setBindGroup",
-        "a bind group layout of this device",
-        group.layout.raw().to_string(),
-      )
-  }
-  let kinds = Map([])
-  for entry in layouts.descriptor.entries {
-    kinds[entry.binding] = entry.kind
-  }
+  let kinds = self.bind_group_layout(group.layout).kinds
   for entry in group.descriptor.entries {
     let kind = match kinds.get(entry.binding) {
       Some(kind) => kind
@@ -207,32 +194,50 @@ fn Hub::touch_bind_group(
     }
     match (kind, entry.resource) {
       (Buffer(layout), Buffer(binding)) => {
+        self.available_buffer(binding.buffer) |> ignore
         let usage = match layout.kind {
           Uniform => @types.BufferUsages::uniform()
-          Storage => @types.BufferUsages::storage()
-          ReadOnlyStorage => @types.BufferUsages::storage()
+          Storage | ReadOnlyStorage => @types.BufferUsages::storage()
         }
         scope.use_buffer(binding.buffer, usage)
       }
-      (Texture(_), TextureView(view_id)) =>
-        match self.views.get(view_id.raw()) {
-          Some(view) =>
-            scope.use_texture(
-              view.texture,
-              @types.TextureUsages::texture_binding(),
-            )
-          None => ()
+      (Texture(_), TextureView(view_id))
+      | (StorageTexture(_), TextureView(view_id)) => {
+        guard self.views.get(view_id.raw()) is Some(view) else {
+          raise invalid(
+            @types.InvalidResource,
+            "setBindGroup",
+            "a texture view of this device",
+            view_id.raw().to_string(),
+          )
         }
-      (StorageTexture(_), TextureView(view_id)) =>
-        match self.views.get(view_id.raw()) {
-          Some(view) =>
-            scope.use_texture(
-              view.texture,
-              @types.TextureUsages::storage_binding(),
-            )
-          None => ()
+        self.texture(view.texture) |> ignore
+        let usage = if kind is Texture(_) {
+          @types.TextureUsages::texture_binding()
+        } else {
+          @types.TextureUsages::storage_binding()
         }
+        scope.use_texture(view.texture, usage)
+      }
       _ => ()
     }
   }
+}
+
+///|
+// A pass can refer to a query set after its owner has destroyed it.
+fn Hub::query_set(
+  self : Hub,
+  id : @types.QuerySetId,
+  at : String,
+) -> @types.QuerySetDescriptor raise Refused {
+  guard self.query_sets.get(id.raw()) is Some(set) else {
+    raise invalid(
+      @types.InvalidResource,
+      at,
+      "a live query set of this device",
+      id.raw().to_string(),
+    )
+  }
+  set
 }

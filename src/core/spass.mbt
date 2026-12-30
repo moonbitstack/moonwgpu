@@ -89,8 +89,22 @@ fn Hub::validate_render_pass(
     }
     None => ()
   }
+  if pass.timestamp_writes is Some(writes) {
+    self.query_set(writes.query_set, "timestampWrites.querySet") |> ignore
+  }
+  self.validate_render_commands(pass.commands, scope, pass=Some(pass))
+}
+
+///|
+// Each bundle has its own pipeline state and shares the pass's usage scope.
+fn Hub::validate_render_commands(
+  self : Hub,
+  commands : Array[@types.RenderCommand],
+  scope : UsageScope,
+  pass~ : @types.RenderPassCommand?,
+) -> Unit raise Refused {
   let mut pipeline_set = false
-  for command in pass.commands {
+  for command in commands {
     match command {
       SetPipeline(id) => {
         require(
@@ -129,7 +143,7 @@ fn Hub::validate_render_pass(
         )
       }
       SetVertexBuffer(buffer) => {
-        let state = self.buffer(buffer.buffer)
+        let state = self.available_buffer(buffer.buffer)
         require(
           state.descriptor.usage.contains(@types.BufferUsages::vertex()),
           @types.InvalidBufferUsage,
@@ -157,7 +171,7 @@ fn Hub::validate_render_pass(
         scope.use_buffer(buffer.buffer, @types.BufferUsages::vertex())
       }
       SetIndexBuffer(buffer) => {
-        let state = self.buffer(buffer.buffer)
+        let state = self.available_buffer(buffer.buffer)
         require(
           state.descriptor.usage.contains(@types.BufferUsages::index()),
           @types.InvalidBufferUsage,
@@ -291,23 +305,35 @@ fn Hub::validate_render_pass(
         )
         scope.use_buffer(indirect.buffer, @types.BufferUsages::indirect())
       }
-      ExecuteBundles(bundles) =>
+      ExecuteBundles(bundles) => {
+        require(
+          pass is Some(_),
+          @types.InvalidPassState,
+          "executeBundles",
+          "a render pass",
+          "a nested render bundle",
+        )
         for bundle in bundles {
-          for recorded in bundle.commands {
-            ignore(recorded)
-          }
+          self.validate_render_commands(bundle.commands, scope, pass=None)
         }
+        pipeline_set = false
+      }
       InsertDebugMarker(_) | PushDebugGroup(_) | PopDebugGroup => ()
       SetBlendConstant(_) | SetStencilReference(_) => ()
-      BeginOcclusionQuery(_) | EndOcclusionQuery => ()
+      BeginOcclusionQuery(_) => {
+        guard pass is Some({ occlusion_query_set: Some(id), .. }) else {
+          raise invalid(
+            @types.InvalidResource,
+            "beginOcclusionQuery",
+            "an occlusion query set for this pass",
+            "none",
+          )
+        }
+        self.query_set(id, "occlusionQuerySet") |> ignore
+      }
+      EndOcclusionQuery => ()
       WriteTimestamp(write) =>
-        require(
-          self.query_sets.get(write.query_set.raw()) is Some(_),
-          @types.InvalidResource,
-          "writeTimestamp",
-          "a query set of this device",
-          write.query_set.raw().to_string(),
-        )
+        self.query_set(write.query_set, "writeTimestamp") |> ignore
     }
   }
 }

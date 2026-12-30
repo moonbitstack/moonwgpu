@@ -9,6 +9,7 @@
 /// trait object in it does the same job, and lets `Instance` and `Device` be
 /// thin handles a caller can copy freely.
 pub struct Hub {
+  priv device_id : UInt64
   backend : &@hal.Hal
   limits : @types.Limits
   features : @types.Features
@@ -124,6 +125,11 @@ pub fn Hub::clear_uncaptured_errors(self : Hub) -> Unit {
 }
 
 ///|
+// One serial per logical device on the caller's thread. Several hubs may
+// share a backend, and unrelated backends can allocate identical resource IDs.
+let last_device_id : Ref[UInt64] = Ref(0UL)
+
+///|
 /// A hub over one backend, holding the limits and features a device was
 /// created with.
 pub fn Hub::new(
@@ -131,7 +137,12 @@ pub fn Hub::new(
   limits : @types.Limits,
   features : @types.Features,
 ) -> Hub {
+  if last_device_id.val == 0xffff_ffff_ffff_ffffUL {
+    abort("device ID overflow")
+  }
+  last_device_id.val += 1UL
   {
+    device_id: last_device_id.val,
     backend,
     limits,
     features,
@@ -155,6 +166,20 @@ pub fn Hub::new(
 }
 
 ///|
+/// Require a handle of this logical device before using its backend-local ID.
+pub fn Hub::check_device(
+  self : Hub,
+  owner : Hub,
+  at : String,
+) -> Unit raise Refused {
+  require(
+    self.device_id == owner.device_id,
+    @types.InvalidResource,
+    at,
+    "a resource of this device",
+    "a resource of another device",
+  )
+}
 
 ///|
 /// Refuse everything once the device is gone, the way a lost device does.
@@ -215,6 +240,24 @@ pub fn Hub::buffer(
 }
 
 ///|
+// GPU work can only use buffers the CPU has released. Check this at submit,
+// since the mapping can change after the encoder has finished.
+fn Hub::available_buffer(
+  self : Hub,
+  id : @types.BufferId,
+) -> BufferState raise Refused {
+  let state = self.buffer(id)
+  require(
+    !state.mapped,
+    @types.InvalidBufferState,
+    "buffer",
+    "an unmapped buffer",
+    "a mapped buffer",
+  )
+  state
+}
+
+///|
 /// Look up a texture the caller still holds.
 pub fn Hub::texture(
   self : Hub,
@@ -252,7 +295,11 @@ pub fn Hub::create_buffer(
   let id = self.backend.create_buffer(descriptor) catch {
     error => raise self.report(Refused::from_hal(error))
   }
-  self.buffers[id.raw()] = { descriptor, destroyed: false, mapped: false, }
+  self.buffers[id.raw()] = {
+    descriptor,
+    destroyed: false,
+    mapped: descriptor.mapped_at_creation,
+  }
   id
 }
 
@@ -266,7 +313,7 @@ pub fn Hub::write_buffer(
   data : Bytes,
 ) -> Unit raise Refused {
   self.ensure_alive()
-  let state = self.buffer(id)
+  let state = self.available_buffer(id)
   require(
     state.descriptor.usage.contains(@types.BufferUsages::copy_dst()),
     @types.InvalidBufferUsage,
@@ -285,6 +332,14 @@ pub fn Hub::write_buffer(
   )
   self.backend.write_buffer(id, offset, data) catch {
     error => raise self.report(Refused::from_hal(error))
+  }
+}
+
+///|
+/// Release a CPU mapping before the queue can use the buffer again.
+pub fn Hub::unmap_buffer(self : Hub, id : @types.BufferId) -> Unit {
+  if self.buffers.get(id.raw()) is Some(state) {
+    state.mapped = false
   }
 }
 

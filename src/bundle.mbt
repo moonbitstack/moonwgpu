@@ -76,6 +76,7 @@ pub fn RenderBundleEncoder::set_pipeline(
   pipeline~ : RenderPipeline,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.device.hub.check_device(pipeline.device.hub, "setPipeline")
   self.commands.push(@types.RenderCommand::SetPipeline(pipeline.id))
 }
 
@@ -88,6 +89,7 @@ pub fn RenderBundleEncoder::set_bind_group(
   dynamic_offsets~ : Array[Int32] = [],
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.device.hub.check_device(bind_group.device.hub, "setBindGroup")
   self.commands.push(
     @types.RenderCommand::SetBindGroup({
       index,
@@ -124,6 +126,7 @@ pub fn RenderBundleEncoder::set_vertex_buffer(
   size? : Int32,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.device.hub.check_device(buffer.device.hub, "setVertexBuffer.buffer")
   self.commands.push(
     @types.RenderCommand::SetVertexBuffer({
       slot,
@@ -144,6 +147,7 @@ pub fn RenderBundleEncoder::set_index_buffer(
   size? : Int32,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.device.hub.check_device(buffer.device.hub, "setIndexBuffer.buffer")
   self.commands.push(
     @types.RenderCommand::SetIndexBuffer({
       buffer: buffer.id,
@@ -182,6 +186,7 @@ pub fn RenderBundleEncoder::draw_indirect(
   offset~ : Int32 = 0,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.device.hub.check_device(buffer.device.hub, "drawIndirect.buffer")
   self.commands.push(
     @types.RenderCommand::DrawIndirect({ buffer: buffer.id, offset, }),
   )
@@ -195,6 +200,7 @@ pub fn RenderBundleEncoder::draw_indexed_indirect(
   offset~ : Int32 = 0,
 ) -> Unit raise @core.Refused {
   self.check_open()
+  self.device.hub.check_device(buffer.device.hub, "drawIndexedIndirect.buffer")
   self.commands.push(
     @types.RenderCommand::DrawIndexedIndirect({ buffer: buffer.id, offset, }),
   )

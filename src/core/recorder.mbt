@@ -9,15 +9,41 @@
 /// specification that a caller notices immediately, so both are refused at
 /// once rather than at submit.
 pub struct Frame {
+  priv owner : Hub?
+  priv mut debug_depth : Int32
   commands : Array[@types.Command]
   mut open : Bool
   mut finished : Bool
 }
 
 ///|
-/// An encoder that has recorded nothing.
-pub fn Frame::new() -> Frame {
-  { commands: [], open: false, finished: false, }
+/// Bind a recording to its device at creation. A standalone frame can still
+/// produce a raw command list through `finish`.
+pub fn Frame::new(hub? : Hub) -> Frame {
+  { owner: hub, debug_depth: 0, commands: [], open: false, finished: false, }
+}
+
+///|
+fn Frame::device(self : Frame) -> Hub raise Refused {
+  guard self.owner is Some(hub) else {
+    raise invalid(
+      @types.InvalidResource,
+      "encoder",
+      "an encoder created by a device",
+      "a standalone frame",
+    )
+  }
+  hub
+}
+
+///|
+/// Check a resource before recording its backend-local ID in a pass.
+pub fn Frame::check_device(
+  self : Frame,
+  owner : Hub,
+  at : String,
+) -> Unit raise Refused {
+  self.device().check_device(owner, at)
 }
 
 ///|
@@ -45,6 +71,24 @@ fn Frame::refuse_if_busy(self : Frame, at : String) -> Unit raise Refused {
 /// have to obey these two rules.
 pub fn Frame::check(self : Frame, at : String) -> Unit raise Refused {
   self.refuse_if_busy(at)
+}
+
+///|
+/// Track debug groups until finish. An unmatched pop invalidates the recording
+/// even if a later push would balance the count.
+pub fn Frame::push_debug_group(self : Frame) -> Unit raise Refused {
+  self.refuse_if_busy("pushDebugGroup")
+  if self.debug_depth >= 0 {
+    self.debug_depth += 1
+  }
+}
+
+///|
+pub fn Frame::pop_debug_group(self : Frame) -> Unit raise Refused {
+  self.refuse_if_busy("popDebugGroup")
+  if self.debug_depth >= 0 {
+    self.debug_depth -= 1
+  }
 }
 
 ///|
@@ -82,15 +126,57 @@ pub fn Frame::close_pass(
 }
 
 ///|
-/// The command list, once the encoder is finished.
+/// Finish recording once. A failed attempt also ends the encoder.
 pub fn Frame::finish(self : Frame) -> Array[@types.Command] raise Refused {
+  defer {
+    self.finished = true
+  }
+  self.refuse_if_busy("finish")
   require(
-    !self.open,
-    @types.PassNotEnded,
+    self.debug_depth == 0,
+    @types.InvalidPassState,
     "finish",
-    "a pass that has ended",
-    "an open pass",
+    "balanced debug groups",
+    "an unmatched push or pop",
   )
-  self.finished = true
   self.commands.copy()
+}
+
+///|
+/// A finished recording for one submission to the device that recorded it.
+pub struct CommandBuffer {
+  label : String
+  commands : ArrayView[@types.Command]
+  priv recorded : Array[@types.Command]
+  priv device_id : UInt64
+  priv mut submitted : Bool
+}
+
+///|
+pub impl @debug.Debug for CommandBuffer with fn to_repr(self) {
+  let description : @types.CommandBuffer = {
+    label: self.label,
+    commands: self.recorded,
+  }
+  @debug.Debug::to_repr(description)
+}
+
+///|
+#doc(hidden)
+pub extend CommandBuffer with @debug.Debug::{to_repr}
+
+///|
+/// Finish this device's recording and freeze its top-level command list.
+pub fn Frame::finish_buffer(
+  self : Frame,
+  label~ : String,
+) -> CommandBuffer raise Refused {
+  let recorded = self.finish()
+  {
+    label,
+    commands: recorded[:],
+    recorded,
+    device_id: self.device().device_id,
+    submitted: false,
+  }
 }
