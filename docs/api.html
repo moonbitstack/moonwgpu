@@ -53,7 +53,7 @@
   <main class="sheet" id="main">
     <section class="mass pagehead reveal">
       <div>
-        <span class="micro">v0.4.0 · 15 packages · 827 declarations</span>
+        <span class="micro">v0.4.1 · 15 packages · 949 declarations</span>
         <h1 data-en="The whole public face, carved once" data-zh="公开接口，一次凿定">The whole public face, carved once</h1>
         <p data-en="Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase." data-zh="由各子包的 pkg.generated.mbti 与声明旁的文档注释生成，页面与源码因此不会各说一套。可在下方按名称、类型或短语筛选。">Generated from every package's pkg.generated.mbti and the doc comments beside the declarations, so the page and the source cannot disagree. Filter the block below by name, type or phrase.</p>
       </div>
@@ -66,12 +66,12 @@
     <div class="docgrid">
       <aside class="rail reveal" aria-label="Packages">
         <span class="rail-title" data-en="Packages" data-zh="子包目录">Packages</span>
-        <a href="#pkg-root"><b>01</b><span>moonwgpu</span><small>207</small></a>
+        <a href="#pkg-root"><b>01</b><span>moonwgpu</span><small>232</small></a>
           <a href="#pkg-alloc"><b>02</b><span>alloc</span><small>24</small></a>
           <a href="#pkg-bindings-js"><b>03</b><span>bindings/js</span><small>0</small></a>
           <a href="#pkg-core"><b>04</b><span>core</span><small>119</small></a>
           <a href="#pkg-hal"><b>05</b><span>hal</span><small>11</small></a>
-          <a href="#pkg-hal-dx12"><b>06</b><span>hal/dx12</span><small>1</small></a>
+          <a href="#pkg-hal-dx12"><b>06</b><span>hal/dx12</span><small>37</small></a>
           <a href="#pkg-hal-gles"><b>07</b><span>hal/gles</span><small>16</small></a>
           <a href="#pkg-hal-memory"><b>08</b><span>hal/memory</span><small>11</small></a>
           <a href="#pkg-hal-metal"><b>09</b><span>hal/metal</span><small>41</small></a>
@@ -79,8 +79,8 @@
           <a href="#pkg-interop"><b>11</b><span>interop</span><small>15</small></a>
           <a href="#pkg-laws"><b>12</b><span>laws</span><small>16</small></a>
           <a href="#pkg-shaders"><b>13</b><span>shaders</span><small>5</small></a>
-          <a href="#pkg-types"><b>14</b><span>types</span><small>339</small></a>
-          <a href="#pkg-web"><b>15</b><span>web</span><small>1</small></a>
+          <a href="#pkg-types"><b>14</b><span>types</span><small>367</small></a>
+          <a href="#pkg-web"><b>15</b><span>web</span><small>34</small></a>
       </aside>
 
       <div class="docbody">
@@ -95,7 +95,7 @@
         <header class="pkg-head">
           <span class="pkg-index">01</span>
           <h2>moonbitstack/moonwgpu</h2>
-          <span class="micro micro--bare">207 items</span>
+          <span class="micro micro--bare">232 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct Adapter {
@@ -651,6 +651,15 @@
           <p class="decl-doc">The layout's identity inside its device.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum PresentMode {
+  Fifo
+  FifoRelaxed
+  Mailbox
+  Immediate
+}</pre>
+          <p class="decl-doc">Swapchain presentation timing mode.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct QuerySet {
   device : Device
   id : @types.QuerySetId
@@ -963,6 +972,125 @@
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn ShaderModule::label(Self) -&gt; String</pre>
           <p class="decl-doc">The module's label.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct Surface {
+  handle : SurfaceHandle
+  context : CanvasContext
+  mut config : SwapchainConfig?
+  mut status : SwapchainStatus
+  mut frame_index : UInt64
+  mut reconfigure_count : Int32
+  mut in_flight : Int32
+}</pre>
+          <p class="decl-doc">Managed cross-platform swapchain lifecycle layered over `CanvasContext`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::acquire(Self, device~ : Device) -&gt; (Texture, SwapchainStatus) raise @core.Refused</pre>
+          <p class="decl-doc">Acquire the next swapchain texture, automatically reconfiguring if the host surface dimensions drifted from the active swapchain configuration.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::config(Self) -&gt; SwapchainConfig?</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::configure(Self, device~ : Device, config~ : SwapchainConfig) -&gt; Unit raise @core.Refused</pre>
+          <p class="decl-doc">Configure the swapchain for `device` and validate dimensions and format.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::context(Self) -&gt; CanvasContext</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::frame_index(Self) -&gt; UInt64</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::handle(Self) -&gt; SurfaceHandle</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::in_flight(Self) -&gt; Int32</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::is_configured(Self) -&gt; Bool</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::is_hdr(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Whether the active configuration uses extended-range HDR tone mapping.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::new(handle~ : SurfaceHandle, surface~ : &amp;@hal.Surface) -&gt; Self</pre>
+          <p class="decl-doc">Construct an unconfigured `Surface` from a `SurfaceHandle` and `@hal.Surface`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::present(Self, texture~ : Texture) -&gt; Unit raise @core.Refused</pre>
+          <p class="decl-doc">Present an acquired swapchain texture and advance the frame counter.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::reconfigure_count(Self) -&gt; Int32</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::resize(Self, device~ : Device, width~ : Int32, height~ : Int32) -&gt; Unit raise @core.Refused</pre>
+          <p class="decl-doc">Rebuild the swapchain at a new size, retaining the active format, present mode, and color space.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::status(Self) -&gt; SwapchainStatus</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Surface::unconfigure(Self) -&gt; Unit</pre>
+          <p class="decl-doc">Drop the active swapchain configuration and reset status to `Unconfigured`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum SurfaceHandle {
+  Win32(hinstance~ : UInt64, hwnd~ : UInt64)
+  AppKit(ns_view~ : UInt64)
+  X11(display~ : UInt64, window~ : UInt64)
+  Wayland(display~ : UInt64, surface~ : UInt64)
+  WebCanvas(selector~ : String)
+  Headless
+}</pre>
+          <p class="decl-doc">Pure-data cross-platform window/canvas surface descriptor mirroring `@moonsurf/spec.SurfaceHandle` without introducing any `moonapp` dependency.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SurfaceHandle::is_native_desktop(Self) -&gt; Bool</pre>
+          <p class="decl-doc">Whether this handle targets a native desktop windowing system.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SurfaceHandle::label(Self) -&gt; String</pre>
+          <p class="decl-doc">Human-readable label identifying the handle kind.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct SwapchainConfig {
+  width : Int32
+  height : Int32
+  format : @types.TextureFormat
+  usage : @types.TextureUsages
+  view_formats : Array[@types.TextureFormat]
+  color_space : @types.PredefinedColorSpace
+  tone_mapping : @types.CanvasToneMapping
+  alpha_mode : @types.CanvasAlphaMode
+  present_mode : PresentMode
+  desired_maximum_frame_latency : Int32
+}</pre>
+          <p class="decl-doc">Full swapchain configuration including size, present mode, frame latency, and Display-P3 / HDR tone mapping.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SwapchainConfig::hdr_p3(width~ : Int32, height~ : Int32, present_mode? : PresentMode, desired_maximum_frame_latency? : Int32) -&gt; Self</pre>
+          <p class="decl-doc">Display-P3 / `Rgba16float` HDR swapchain configuration.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SwapchainConfig::new(width~ : Int32, height~ : Int32, format? : @types.TextureFormat, usage? : @types.TextureUsages, view_formats? : Array[@types.TextureFormat], color_space? : @types.PredefinedColorSpace, tone_mapping? : @types.CanvasToneMapping, alpha_mode? : @types.CanvasAlphaMode, present_mode? : PresentMode, desired_maximum_frame_latency? : Int32) -&gt; Self</pre>
+          <p class="decl-doc">Standard sRGB swapchain configuration.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn SwapchainConfig::to_surface_configuration(Self) -&gt; @types.SurfaceConfiguration</pre>
+          <p class="decl-doc">Lower this swapchain configuration to `@types.SurfaceConfiguration`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum SwapchainStatus {
+  Optimal
+  Suboptimal
+  Outdated
+  Unconfigured
+}</pre>
+          <p class="decl-doc">Swapchain health reported on frame acquisition.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub struct Texture {
@@ -1830,11 +1958,209 @@
         <header class="pkg-head">
           <span class="pkg-index">06</span>
           <h2>moonbitstack/moonwgpu/hal/dx12</h2>
-          <span class="micro micro--bare">1 items</span>
+          <span class="micro micro--bare">37 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn open() -&gt; @hal.Unbound</pre>
-          <p class="decl-doc">The Direct3D 12 backend, as a name. The package exists so that the backend has its own place in the tree and its own dependency edge: nothing above `hal` may name it, and it may not name anything above `hal`. What it does not have yet is a surface: until the C stub exists, `open` returns a backend that refuses every call with the reason below.</p>
+          <p class="decl-doc">Default unbound handle when no native D3D12 stub or `Dx12Port` is injected.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn to_dxgi_format(@types.TextureFormat) -&gt; Int32</pre>
+          <p class="decl-doc">Map a WebGPU `TextureFormat` to its canonical `DXGI_FORMAT` integer code. Returns `0` (`DXGI_FORMAT_UNKNOWN`) for unsupported formats.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn to_heap_type(@types.BufferUsages) -&gt; Dx12HeapType</pre>
+          <p class="decl-doc">Choose the D3D12 heap type matching WebGPU buffer usage flags.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn to_resource_flags(@types.TextureUsages) -&gt; UInt32</pre>
+          <p class="decl-doc">Convert WebGPU texture usages into `D3D12_RESOURCE_FLAGS` bitmask.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct Dx12AdapterInfo {
+  vendor_id : UInt32
+  device_id : UInt32
+  description : String
+  kind : Dx12AdapterKind
+}</pre>
+          <p class="decl-doc">D3D12 adapter metadata exposed by an injectable `Dx12Port`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12AdapterInfo::new(vendor_id? : UInt32, device_id? : UInt32, description? : String, kind? : Dx12AdapterKind) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum Dx12AdapterKind {
+  Hardware
+  Warp
+}</pre>
+          <p class="decl-doc">Whether a D3D12 adapter is hardware silicon or Microsoft's `WARP` software rasterizer.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct Dx12Backend {
+  port : &amp;Dx12Port
+  barriers : Dx12BarrierList
+}</pre>
+          <p class="decl-doc">The Direct3D 12 backend over an injectable `Dx12Port`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Backend::adapter_info(Self) -&gt; Dx12AdapterInfo</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Backend::adapter_kind(Self) -&gt; Dx12AdapterKind</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Backend::available(Self) -&gt; Bool</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Backend::barriers(Self) -&gt; Dx12BarrierList</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Backend::create_surface(Self, label? : String, hwnd? : UInt64, width~ : Int32, height~ : Int32, buffer_count? : Int32, allow_tearing? : Bool) -&gt; Dx12Surface</pre>
+          <p class="decl-doc">Create a DXGI Flip-Model swapchain surface bound to this backend's `Dx12Port`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Backend::is_warp(Self) -&gt; Bool</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Backend::new(port~ : &amp;Dx12Port) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Backend::reason(Self) -&gt; String</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @hal.Hal for Dx12Backend</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum Dx12Barrier {
+  Transition(resource~ : UInt64, before~ : Dx12State, after~ : Dx12State)
+  Uav(resource~ : UInt64)
+  Aliasing(before_resource~ : UInt64, after_resource~ : UInt64)
+}</pre>
+          <p class="decl-doc">A single D3D12 resource barrier entry emitted prior to command submission.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct Dx12BarrierList {
+  items : Array[Dx12Barrier]
+}</pre>
+          <p class="decl-doc">Ordered batch of D3D12 barriers mirroring `ID3D12GraphicsCommandList::ResourceBarrier`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12BarrierList::aliasing(Self, before_resource~ : UInt64, after_resource~ : UInt64) -&gt; Unit</pre>
+          <p class="decl-doc">Append an aliasing barrier between two overlapping placed resources.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12BarrierList::clear(Self) -&gt; Unit</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12BarrierList::entries(Self) -&gt; ArrayView[Dx12Barrier]</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12BarrierList::is_empty(Self) -&gt; Bool</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12BarrierList::length(Self) -&gt; Int32</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12BarrierList::new() -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12BarrierList::transition(Self, resource~ : UInt64, before~ : Dx12State, after~ : Dx12State) -&gt; Bool</pre>
+          <p class="decl-doc">Append a transition barrier when `before != after`. Returns whether a barrier was emitted.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12BarrierList::uav(Self, resource~ : UInt64) -&gt; Unit</pre>
+          <p class="decl-doc">Append a UAV ordering barrier for `resource`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum Dx12HeapType {
+  Default
+  Upload
+  Readback
+}</pre>
+          <p class="decl-doc">D3D12 heap placement selected from WebGPU buffer usages.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum Dx12State {
+  Common
+  CopySrc
+  CopyDst
+  VertexOrConstant
+  IndexBuffer
+  ShaderRead
+  UnorderedAccess
+  RenderTarget
+  DepthWrite
+  DepthRead
+  Present
+}</pre>
+          <p class="decl-doc">D3D12 resource state / enhanced barrier access class.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct Dx12Surface {
+  port : &amp;Dx12Port
+  label : String
+  hwnd : UInt64
+  buffer_count : Int32
+  allow_tearing : Bool
+  mut width : Int32
+  mut height : Int32
+  mut config : @types.SurfaceConfiguration?
+  mut acquired : @types.TextureId?
+  mut next_frame : UInt64
+  mut suboptimal : Bool
+}</pre>
+          <p class="decl-doc">DXGI Flip-Model swapchain surface backed by an injectable `Dx12Port`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Surface::allow_tearing(Self) -&gt; Bool</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Surface::buffer_count(Self) -&gt; Int32</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Surface::hwnd(Self) -&gt; UInt64</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Surface::new(port~ : &amp;Dx12Port, label? : String, hwnd? : UInt64, width~ : Int32, height~ : Int32, buffer_count? : Int32, allow_tearing? : Bool) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Dx12Surface::resize(Self, width~ : Int32, height~ : Int32) -&gt; Unit</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @hal.Surface for Dx12Surface</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(open) trait Dx12Port {
+  fn available(Self) -&gt; Bool
+  fn reason(Self) -&gt; String
+  fn adapter_info(Self) -&gt; Dx12AdapterInfo
+  fn limits(Self) -&gt; @types.Limits
+  fn features(Self) -&gt; @types.Features
+  fn create_buffer(Self, @types.BufferDescriptor) -&gt; @types.BufferId raise @hal.HalError
+  fn destroy_buffer(Self, @types.BufferId) -&gt; Unit
+  fn write_buffer(Self, @types.BufferId, Int32, Bytes) -&gt; Unit raise @hal.HalError
+  fn read_buffer(Self, @types.BufferId, Int32, Int32) -&gt; Bytes raise @hal.HalError
+  fn create_texture(Self, @types.TextureDescriptor) -&gt; @types.TextureId raise @hal.HalError
+  fn adopt_texture(Self, @types.TextureId, @types.TextureDescriptor) -&gt; Unit raise @hal.HalError
+  fn destroy_texture(Self, @types.TextureId) -&gt; Unit
+  fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -&gt; @types.TextureViewId raise @hal.HalError
+  fn create_sampler(Self, @types.SamplerDescriptor) -&gt; @types.SamplerId raise @hal.HalError
+  fn create_shader_module(Self, @types.ShaderModuleDescriptor, features? : @types.Features) -&gt; @types.ShaderModuleId raise @hal.HalError
+  fn compilation_info(Self, @types.ShaderModuleId) -&gt; Array[@types.CompilationMessage]
+  fn create_bind_group_layout(Self, @types.BindGroupLayoutDescriptor) -&gt; @types.BindGroupLayoutId raise @hal.HalError
+  fn create_bind_group(Self, @types.BindGroupDescriptor) -&gt; @types.BindGroupId raise @hal.HalError
+  fn create_pipeline_layout(Self, @types.PipelineLayoutDescriptor) -&gt; @types.PipelineLayoutId raise @hal.HalError
+  fn create_render_pipeline(Self, @types.RenderPipelineDescriptor) -&gt; @types.RenderPipelineId raise @hal.HalError
+  fn create_compute_pipeline(Self, @types.ComputePipelineDescriptor) -&gt; @types.ComputePipelineId raise @hal.HalError
+  fn create_query_set(Self, @types.QuerySetDescriptor) -&gt; @types.QuerySetId raise @hal.HalError
+  fn create_external_texture(Self, @types.ExternalTextureDescriptor) -&gt; @types.ExternalTextureId raise @hal.HalError
+  fn destroy_external_texture(Self, @types.ExternalTextureId) -&gt; Unit
+  fn submit(Self, Array[@types.Command]) -&gt; Unit raise @hal.HalError
+  fn wait(Self) -&gt; Unit raise @hal.HalError
+  fn read_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32) -&gt; Bytes raise @hal.HalError
+  fn write_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32, Bytes) -&gt; Unit raise @hal.HalError
+}</pre>
+          <p class="decl-doc">Injectable Direct3D 12 / DXGI adapter port. Windows hosts supply a native `d3d12.dll`/`dxgi.dll` implementation (hardware or `WARP`); Linux, macOS, and non-native CI targets inject a deterministic fake without linking Win32-only C stubs.</p>
         </div>
       </section>
       <section class="pkg" id="pkg-hal-gles" data-pkg="moonbitstack/moonwgpu/hal/gles">
@@ -2615,7 +2941,7 @@
         <header class="pkg-head">
           <span class="pkg-index">14</span>
           <h2>moonbitstack/moonwgpu/types</h2>
-          <span class="micro micro--bare">339 items</span>
+          <span class="micro micro--bare">367 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub(all) enum AddressMode {
@@ -3271,6 +3597,31 @@
           <pre class="decl-sig" data-nocheck>pub fn DepthStencilState::new(format~ : TextureFormat, depth_write_enabled? : Bool, depth_compare? : CompareFunction, stencil? : StencilState, bias? : DepthBiasState) -&gt; Self</pre>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct DeviceConfig {
+  preset : LimitsPreset
+  label : String?
+  default_queue_label : String?
+  required_features : Features?
+  native_features : NativeFeatures?
+  limits : Limits?
+}</pre>
+          <p class="decl-doc">Layered device configuration resolved through `@moonknob.Merge`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn DeviceConfig::merge(Self, Self, merge? : @moonknob.Merge) -&gt; Self</pre>
+          <p class="decl-doc">Merge two `DeviceConfig` layers using `@moonknob.Merge`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn DeviceConfig::new(preset? : LimitsPreset, label? : String, default_queue_label? : String, required_features? : Features, native_features? : NativeFeatures, limits? : Limits) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn DeviceConfig::resolve(preset? : LimitsPreset, config? : Self, flat? : Self, wins? : @moonknob.Wins) -&gt; (Self, @moonknob.Provenance)</pre>
+          <p class="decl-doc">Resolve `DeviceConfig` across `preset &lt; config &lt; flat` using `@moonknob`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @moonknob.Mergeable for DeviceConfig</pre>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub(all) struct DeviceLostInfo {
   reason : DeviceLostReason
   message : String
@@ -3648,6 +3999,10 @@
           <p class="decl-doc">The `GPUSupportedLimits` of an adapter, and the set a device is created with. The defaults are the "Default" column of the specification's limits table; `compatibility()` is the "Compatibility Mode Default" column, which lowers the limits a compatibility-mode adapter has to reach. https://www.w3.org/TR/webgpu/#limits Sizes are `Int`, which is 64 bits on the native targets and 32 bits on the wasm targets. A size above 2 GiB therefore cannot be expressed on wasm; the specification's own default is 256 MiB.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Limits::clamp_to(Self, Self) -&gt; Self</pre>
+          <p class="decl-doc">Clamp every limit monotonically to `ceiling`.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Limits::compatibility() -&gt; Self</pre>
           <p class="decl-doc">The limits a compatibility-mode adapter has to reach.</p>
         </div>
@@ -3660,8 +4015,38 @@
           <p class="decl-doc">The first limit of `requested` that is above `supported`, as its name and the two values; `None` when the request fits.</p>
         </div>
         <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Limits::merge(Self, Self, merge? : @moonknob.Merge, prefix? : String) -&gt; Self</pre>
+          <p class="decl-doc">Merge two `Limits` values field-by-field using `@moonknob.Merge`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Limits::resolve(preset? : LimitsPreset, config? : Self, flat? : Self, wins? : @moonknob.Wins) -&gt; (Self, @moonknob.Provenance)</pre>
+          <p class="decl-doc">Resolve limits across `Compatibility &lt; WebGpu &lt; Config &lt; Flat` using `@moonknob`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn Limits::resolve_checked(Self, preset? : LimitsPreset, config? : Self, flat? : Self, wins? : @moonknob.Wins) -&gt; Result[(Self, @moonknob.Provenance), (String, Int32, Int32)]</pre>
+          <p class="decl-doc">Resolve limits and check them against `adapter_limits`, returning the first `(name, have, want)` violation when the request exceeds the adapter ceiling.</p>
+        </div>
+        <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn Limits::webgpu() -&gt; Self</pre>
           <p class="decl-doc">The limits every WebGPU implementation must offer.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @moonknob.Mergeable for Limits</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum LimitsPreset {
+  Compatibility
+  WebGpu
+}</pre>
+          <p class="decl-doc">Which baseline limit table a device configuration starts from.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn LimitsPreset::limits(Self) -&gt; Limits</pre>
+          <p class="decl-doc">The concrete `Limits` represented by this preset.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn LimitsPreset::origin(Self) -&gt; @moonknob.Origin</pre>
+          <p class="decl-doc">The `@moonknob.Origin` label for this preset.</p>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub(all) enum LoadOp {
@@ -3722,6 +4107,61 @@
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn MultisampleState::new(count? : Int32, mask? : UInt32, alpha_to_coverage_enabled? : Bool) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum NativeFeature {
+  TextureBindingArray
+  PartiallyBoundBindingArray
+  MultiDrawIndirect
+  MultiDrawIndirectCount
+}</pre>
+          <p class="decl-doc">Native extension feature names outside the core W3C `GPUFeatureName` enum.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeature::all() -&gt; Array[Self]</pre>
+          <p class="decl-doc">Every native extension feature supported by `moonwgpu`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeature::dependencies(Self) -&gt; Array[Self]</pre>
+          <p class="decl-doc">Features that must be enabled together with this native feature.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeature::name(Self) -&gt; String</pre>
+          <p class="decl-doc">The string name for a native extension feature.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct NativeFeatures(UInt32)</pre>
+          <p class="decl-doc">A bitset of `NativeFeature` flags.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeatures::all() -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeatures::bits(Self) -&gt; UInt32</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeatures::contains(Self, NativeFeature) -&gt; Bool</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeatures::contains_all(Self, Self) -&gt; Bool</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeatures::is_empty(Self) -&gt; Bool</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeatures::names(Self) -&gt; Array[NativeFeature]</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeatures::none() -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn NativeFeatures::of(NativeFeature) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl BitAnd for NativeFeatures</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl BitOr for NativeFeatures</pre>
         </div>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub(all) struct Origin3d {
@@ -4711,11 +5151,212 @@
         <header class="pkg-head">
           <span class="pkg-index">15</span>
           <h2>moonbitstack/moonwgpu/web</h2>
-          <span class="micro micro--bare">1 items</span>
+          <span class="micro micro--bare">34 items</span>
         </header>
         <div class="decl">
           <pre class="decl-sig" data-nocheck>pub fn open() -&gt; @hal.Unbound</pre>
-          <p class="decl-doc">The browser backend, as a name. In a browser the object graph already exists: `navigator.gpu` hands out an adapter, the adapter a device, and every call is a promise. This package is where that bridge goes, and it is the one backend whose `Instance` is not the first object in the chain. Until the bridge is written, `open` returns a backend that refuses every call with the reason below.</p>
+          <p class="decl-doc">Default unbound handle when no host `WebPort` is injected.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct WebAdapterInfo {
+  vendor : String
+  architecture : String
+  device : String
+  description : String
+  is_fallback : Bool
+}</pre>
+          <p class="decl-doc">Browser `GPUAdapterInfo` metadata exposed by a `WebPort`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebAdapterInfo::new(vendor? : String, architecture? : String, device? : String, description? : String, is_fallback? : Bool) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct WebAsyncJob {
+  id : UInt64
+  op : WebOp
+  state : WebAsyncState
+}</pre>
+          <p class="decl-doc">One tracked asynchronous operation in `WebAsyncQueue`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct WebAsyncQueue {
+  mut next_id : UInt64
+  jobs : Map[UInt64, WebAsyncJob]
+}</pre>
+          <p class="decl-doc">Deterministic queue modeling browser `Promise` lifecycles without requiring JS-only event loop globals on non-JS targets.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebAsyncQueue::drain_completed(Self) -&gt; Array[WebAsyncJob]</pre>
+          <p class="decl-doc">Remove completed (resolved or rejected) jobs and return them.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebAsyncQueue::enqueue(Self, WebOp) -&gt; UInt64</pre>
+          <p class="decl-doc">Enqueue a pending operation and return its monotonic job id.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebAsyncQueue::new() -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebAsyncQueue::pending_count(Self) -&gt; Int32</pre>
+          <p class="decl-doc">Number of currently pending jobs.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebAsyncQueue::reject(Self, UInt64, String) -&gt; Bool</pre>
+          <p class="decl-doc">Mark a pending job as rejected with a diagnostic message.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebAsyncQueue::resolve(Self, UInt64) -&gt; Bool</pre>
+          <p class="decl-doc">Mark a pending job as resolved.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebAsyncQueue::state(Self, UInt64) -&gt; WebAsyncState?</pre>
+          <p class="decl-doc">Query the current state of a tracked job.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum WebAsyncState {
+  Pending
+  Resolved
+  Rejected(String)
+}</pre>
+          <p class="decl-doc">Resolution state of an asynchronous browser WebGPU promise.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct WebBackend {
+  port : &amp;WebPort
+  async_queue : WebAsyncQueue
+}</pre>
+          <p class="decl-doc">The browser WebGPU backend over an injectable `WebPort`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebBackend::adapter_info(Self) -&gt; WebAdapterInfo</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebBackend::async_queue(Self) -&gt; WebAsyncQueue</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebBackend::available(Self) -&gt; Bool</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebBackend::create_canvas(Self, target~ : WebCanvasTarget, width~ : Int32, height~ : Int32) -&gt; WebCanvas</pre>
+          <p class="decl-doc">Create a `WebCanvas` surface bound to this backend's `WebPort`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebBackend::new(port~ : &amp;WebPort) -&gt; Self</pre>
+          <p class="decl-doc">Build a `WebBackend` around an injected `WebPort`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebBackend::reason(Self) -&gt; String</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebBackend::schedule_op(Self, WebOp) -&gt; UInt64</pre>
+          <p class="decl-doc">Schedule an async pipeline or mapping operation on the backend's promise queue.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @hal.Hal for WebBackend</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) struct WebBufferView {
+  buffer : @types.BufferId
+  offset : Int32
+  size : Int32
+  writable : Bool
+}</pre>
+          <p class="decl-doc">Zero-copy view descriptor for mapped `ArrayBuffer` / `Uint8Array` ranges.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebBufferView::new(buffer~ : @types.BufferId, offset? : Int32, size~ : Int32, writable? : Bool) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub struct WebCanvas {
+  port : &amp;WebPort
+  target : WebCanvasTarget
+  mut width : Int32
+  mut height : Int32
+  mut config : @types.SurfaceConfiguration?
+  mut acquired : @types.TextureId?
+  mut next_frame : UInt64
+  mut suboptimal : Bool
+}</pre>
+          <p class="decl-doc">Browser `GPUCanvasContext` surface backed by an injectable `WebPort`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebCanvas::mark_resized(Self, width~ : Int32, height~ : Int32) -&gt; Unit</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebCanvas::new(port~ : &amp;WebPort, target~ : WebCanvasTarget, width~ : Int32, height~ : Int32) -&gt; Self</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebCanvas::target(Self) -&gt; WebCanvasTarget</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub impl @hal.Surface for WebCanvas</pre>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum WebCanvasTarget {
+  HtmlCanvasElement(selector~ : String)
+  OffscreenCanvas(id~ : UInt64)
+}</pre>
+          <p class="decl-doc">Which browser canvas surface backs a `WebCanvas`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum WebExternalSource {
+  HtmlVideoElement(id~ : String)
+  VideoFrame(id~ : UInt64)
+  ImageBitmap(id~ : UInt64)
+}</pre>
+          <p class="decl-doc">Browser external frame source imported into `GPUExternalTexture`.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(all) enum WebOp {
+  RequestAdapter
+  RequestDevice
+  MapAsync
+  OnSubmittedWorkDone
+  CreateRenderPipelineAsync
+  CreateComputePipelineAsync
+  ConfigureCanvas
+  AcquireCanvasTexture
+  PresentCanvasTexture
+  ImportExternalTexture
+}</pre>
+          <p class="decl-doc">Logical opcodes crossing the injectable JS/Wasm bridge boundary.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub fn WebOp::label(Self) -&gt; String</pre>
+          <p class="decl-doc">Stable string opcode name for diagnostics and JS bridge dispatch.</p>
+        </div>
+        <div class="decl">
+          <pre class="decl-sig" data-nocheck>pub(open) trait WebPort {
+  fn available(Self) -&gt; Bool
+  fn reason(Self) -&gt; String
+  fn adapter_info(Self) -&gt; WebAdapterInfo
+  fn limits(Self) -&gt; @types.Limits
+  fn features(Self) -&gt; @types.Features
+  fn create_buffer(Self, @types.BufferDescriptor) -&gt; @types.BufferId raise @hal.HalError
+  fn destroy_buffer(Self, @types.BufferId) -&gt; Unit
+  fn write_buffer(Self, @types.BufferId, Int32, Bytes) -&gt; Unit raise @hal.HalError
+  fn read_buffer(Self, @types.BufferId, Int32, Int32) -&gt; Bytes raise @hal.HalError
+  fn create_texture(Self, @types.TextureDescriptor) -&gt; @types.TextureId raise @hal.HalError
+  fn adopt_texture(Self, @types.TextureId, @types.TextureDescriptor) -&gt; Unit raise @hal.HalError
+  fn destroy_texture(Self, @types.TextureId) -&gt; Unit
+  fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -&gt; @types.TextureViewId raise @hal.HalError
+  fn create_sampler(Self, @types.SamplerDescriptor) -&gt; @types.SamplerId raise @hal.HalError
+  fn create_shader_module(Self, @types.ShaderModuleDescriptor, features? : @types.Features) -&gt; @types.ShaderModuleId raise @hal.HalError
+  fn compilation_info(Self, @types.ShaderModuleId) -&gt; Array[@types.CompilationMessage]
+  fn create_bind_group_layout(Self, @types.BindGroupLayoutDescriptor) -&gt; @types.BindGroupLayoutId raise @hal.HalError
+  fn create_bind_group(Self, @types.BindGroupDescriptor) -&gt; @types.BindGroupId raise @hal.HalError
+  fn create_pipeline_layout(Self, @types.PipelineLayoutDescriptor) -&gt; @types.PipelineLayoutId raise @hal.HalError
+  fn create_render_pipeline(Self, @types.RenderPipelineDescriptor) -&gt; @types.RenderPipelineId raise @hal.HalError
+  fn create_compute_pipeline(Self, @types.ComputePipelineDescriptor) -&gt; @types.ComputePipelineId raise @hal.HalError
+  fn create_query_set(Self, @types.QuerySetDescriptor) -&gt; @types.QuerySetId raise @hal.HalError
+  fn create_external_texture(Self, @types.ExternalTextureDescriptor) -&gt; @types.ExternalTextureId raise @hal.HalError
+  fn destroy_external_texture(Self, @types.ExternalTextureId) -&gt; Unit
+  fn submit(Self, Array[@types.Command]) -&gt; Unit raise @hal.HalError
+  fn wait(Self) -&gt; Unit raise @hal.HalError
+  fn read_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32) -&gt; Bytes raise @hal.HalError
+  fn write_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32, Bytes) -&gt; Unit raise @hal.HalError
+}</pre>
+          <p class="decl-doc">Injectable browser `navigator.gpu` port. Hosts running in a browser supply a JS-backed implementation; unit tests and non-JS targets inject a deterministic in-memory fake without linking unverified browser-only FFI externs.</p>
         </div>
       </section>
         </div>
@@ -4725,7 +5366,7 @@
 
   <footer class="plinth">
     <div class="plinth-inner">
-      <span>moonwgpu · v0.4.0 · Apache-2.0</span>
+      <span>moonwgpu · v0.4.1 · Apache-2.0</span>
       <div class="plinth-links">
         <a href="./" data-en="Monolith" data-zh="凿石">Monolith</a>
         <a href="./guide.html" data-en="Guide" data-zh="指南">Guide</a>

@@ -4,4 +4,5 @@
 // https://www.w3.org/TR/webgpu/#navigator-gpu
 import {
   "moonbitstack/moonwgpu/hal",
+  "moonbitstack/moonwgpu/types",
 }

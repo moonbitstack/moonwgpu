@@ -3,6 +3,7 @@ package "moonbitstack/moonwgpu/types"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitstack/moonknob",
   "moonbitstack/moonrgba",
 }
 
@@ -451,6 +452,20 @@ pub(all) struct DepthStencilState {
 pub fn DepthStencilState::new(format~ : TextureFormat, depth_write_enabled? : Bool, depth_compare? : CompareFunction, stencil? : StencilState, bias? : DepthBiasState) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct DeviceConfig {
+  preset : LimitsPreset
+  label : String?
+  default_queue_label : String?
+  required_features : Features?
+  native_features : NativeFeatures?
+  limits : Limits?
+}
+pub fn DeviceConfig::merge(Self, Self, merge? : @moonknob.Merge) -> Self
+pub fn DeviceConfig::new(preset? : LimitsPreset, label? : String, default_queue_label? : String, required_features? : Features, native_features? : NativeFeatures, limits? : Limits) -> Self
+pub fn DeviceConfig::resolve(preset? : LimitsPreset, config? : Self, flat? : Self, wins? : @moonknob.Wins) -> (Self, @moonknob.Provenance)
+pub impl @moonknob.Mergeable for DeviceConfig
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DeviceLostInfo {
   reason : DeviceLostReason
   message : String
@@ -730,10 +745,23 @@ pub(all) struct Limits {
   max_compute_workgroup_size_z : Int32
   max_compute_workgroups_per_dimension : Int32
 }
+pub fn Limits::clamp_to(Self, Self) -> Self
 pub fn Limits::compatibility() -> Self
 pub fn Limits::entries(Self) -> Array[(String, Int32)]
 pub fn Limits::exceeds(Self, Self) -> (String, Int32, Int32)?
+pub fn Limits::merge(Self, Self, merge? : @moonknob.Merge, prefix? : String) -> Self
+pub fn Limits::resolve(preset? : LimitsPreset, config? : Self, flat? : Self, wins? : @moonknob.Wins) -> (Self, @moonknob.Provenance)
+pub fn Limits::resolve_checked(Self, preset? : LimitsPreset, config? : Self, flat? : Self, wins? : @moonknob.Wins) -> Result[(Self, @moonknob.Provenance), (String, Int32, Int32)]
 pub fn Limits::webgpu() -> Self
+pub impl @moonknob.Mergeable for Limits
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LimitsPreset {
+  Compatibility
+  WebGpu
+}
+pub fn LimitsPreset::limits(Self) -> Limits
+pub fn LimitsPreset::origin(Self) -> @moonknob.Origin
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LoadOp {
@@ -767,6 +795,30 @@ pub(all) struct MultisampleState {
   alpha_to_coverage_enabled : Bool
 }
 pub fn MultisampleState::new(count? : Int32, mask? : UInt32, alpha_to_coverage_enabled? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NativeFeature {
+  TextureBindingArray
+  PartiallyBoundBindingArray
+  MultiDrawIndirect
+  MultiDrawIndirectCount
+}
+pub fn NativeFeature::all() -> Array[Self]
+pub fn NativeFeature::dependencies(Self) -> Array[Self]
+pub fn NativeFeature::name(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct NativeFeatures(UInt32)
+pub fn NativeFeatures::all() -> Self
+pub fn NativeFeatures::bits(Self) -> UInt32
+pub fn NativeFeatures::contains(Self, NativeFeature) -> Bool
+pub fn NativeFeatures::contains_all(Self, Self) -> Bool
+pub fn NativeFeatures::is_empty(Self) -> Bool
+pub fn NativeFeatures::names(Self) -> Array[NativeFeature]
+pub fn NativeFeatures::none() -> Self
+pub fn NativeFeatures::of(NativeFeature) -> Self
+pub impl BitAnd for NativeFeatures
+pub impl BitOr for NativeFeatures
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Origin3d {

@@ -2,16 +2,143 @@
 package "moonbitstack/moonwgpu/hal/dx12"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitstack/moonwgpu/hal",
+  "moonbitstack/moonwgpu/types",
 }
 
 // Values
 pub fn open() -> @hal.Unbound
 
+pub fn to_dxgi_format(@types.TextureFormat) -> Int32
+
+pub fn to_heap_type(@types.BufferUsages) -> Dx12HeapType
+
+pub fn to_resource_flags(@types.TextureUsages) -> UInt32
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Dx12AdapterInfo {
+  vendor_id : UInt32
+  device_id : UInt32
+  description : String
+  kind : Dx12AdapterKind
+}
+pub fn Dx12AdapterInfo::new(vendor_id? : UInt32, device_id? : UInt32, description? : String, kind? : Dx12AdapterKind) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Dx12AdapterKind {
+  Hardware
+  Warp
+}
+
+pub struct Dx12Backend {
+  port : &Dx12Port
+  barriers : Dx12BarrierList
+}
+pub fn Dx12Backend::adapter_info(Self) -> Dx12AdapterInfo
+pub fn Dx12Backend::adapter_kind(Self) -> Dx12AdapterKind
+pub fn Dx12Backend::available(Self) -> Bool
+pub fn Dx12Backend::barriers(Self) -> Dx12BarrierList
+pub fn Dx12Backend::create_surface(Self, label? : String, hwnd? : UInt64, width~ : Int32, height~ : Int32, buffer_count? : Int32, allow_tearing? : Bool) -> Dx12Surface
+pub fn Dx12Backend::is_warp(Self) -> Bool
+pub fn Dx12Backend::new(port~ : &Dx12Port) -> Self
+pub fn Dx12Backend::reason(Self) -> String
+pub impl @hal.Hal for Dx12Backend
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Dx12Barrier {
+  Transition(resource~ : UInt64, before~ : Dx12State, after~ : Dx12State)
+  Uav(resource~ : UInt64)
+  Aliasing(before_resource~ : UInt64, after_resource~ : UInt64)
+}
+
+pub struct Dx12BarrierList {
+  items : Array[Dx12Barrier]
+}
+pub fn Dx12BarrierList::aliasing(Self, before_resource~ : UInt64, after_resource~ : UInt64) -> Unit
+pub fn Dx12BarrierList::clear(Self) -> Unit
+pub fn Dx12BarrierList::entries(Self) -> ArrayView[Dx12Barrier]
+pub fn Dx12BarrierList::is_empty(Self) -> Bool
+pub fn Dx12BarrierList::length(Self) -> Int32
+pub fn Dx12BarrierList::new() -> Self
+pub fn Dx12BarrierList::transition(Self, resource~ : UInt64, before~ : Dx12State, after~ : Dx12State) -> Bool
+pub fn Dx12BarrierList::uav(Self, resource~ : UInt64) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Dx12HeapType {
+  Default
+  Upload
+  Readback
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Dx12State {
+  Common
+  CopySrc
+  CopyDst
+  VertexOrConstant
+  IndexBuffer
+  ShaderRead
+  UnorderedAccess
+  RenderTarget
+  DepthWrite
+  DepthRead
+  Present
+}
+
+pub struct Dx12Surface {
+  port : &Dx12Port
+  label : String
+  hwnd : UInt64
+  buffer_count : Int32
+  allow_tearing : Bool
+  mut width : Int32
+  mut height : Int32
+  mut config : @types.SurfaceConfiguration?
+  mut acquired : @types.TextureId?
+  mut next_frame : UInt64
+  mut suboptimal : Bool
+}
+pub fn Dx12Surface::allow_tearing(Self) -> Bool
+pub fn Dx12Surface::buffer_count(Self) -> Int32
+pub fn Dx12Surface::hwnd(Self) -> UInt64
+pub fn Dx12Surface::new(port~ : &Dx12Port, label? : String, hwnd? : UInt64, width~ : Int32, height~ : Int32, buffer_count? : Int32, allow_tearing? : Bool) -> Self
+pub fn Dx12Surface::resize(Self, width~ : Int32, height~ : Int32) -> Unit
+pub impl @hal.Surface for Dx12Surface
 
 // Type aliases
 
 // Traits
+pub(open) trait Dx12Port {
+  fn available(Self) -> Bool
+  fn reason(Self) -> String
+  fn adapter_info(Self) -> Dx12AdapterInfo
+  fn limits(Self) -> @types.Limits
+  fn features(Self) -> @types.Features
+  fn create_buffer(Self, @types.BufferDescriptor) -> @types.BufferId raise @hal.HalError
+  fn destroy_buffer(Self, @types.BufferId) -> Unit
+  fn write_buffer(Self, @types.BufferId, Int32, Bytes) -> Unit raise @hal.HalError
+  fn read_buffer(Self, @types.BufferId, Int32, Int32) -> Bytes raise @hal.HalError
+  fn create_texture(Self, @types.TextureDescriptor) -> @types.TextureId raise @hal.HalError
+  fn adopt_texture(Self, @types.TextureId, @types.TextureDescriptor) -> Unit raise @hal.HalError
+  fn destroy_texture(Self, @types.TextureId) -> Unit
+  fn create_texture_view(Self, @types.TextureId, @types.TextureViewDescriptor) -> @types.TextureViewId raise @hal.HalError
+  fn create_sampler(Self, @types.SamplerDescriptor) -> @types.SamplerId raise @hal.HalError
+  fn create_shader_module(Self, @types.ShaderModuleDescriptor, features? : @types.Features) -> @types.ShaderModuleId raise @hal.HalError
+  fn compilation_info(Self, @types.ShaderModuleId) -> Array[@types.CompilationMessage]
+  fn create_bind_group_layout(Self, @types.BindGroupLayoutDescriptor) -> @types.BindGroupLayoutId raise @hal.HalError
+  fn create_bind_group(Self, @types.BindGroupDescriptor) -> @types.BindGroupId raise @hal.HalError
+  fn create_pipeline_layout(Self, @types.PipelineLayoutDescriptor) -> @types.PipelineLayoutId raise @hal.HalError
+  fn create_render_pipeline(Self, @types.RenderPipelineDescriptor) -> @types.RenderPipelineId raise @hal.HalError
+  fn create_compute_pipeline(Self, @types.ComputePipelineDescriptor) -> @types.ComputePipelineId raise @hal.HalError
+  fn create_query_set(Self, @types.QuerySetDescriptor) -> @types.QuerySetId raise @hal.HalError
+  fn create_external_texture(Self, @types.ExternalTextureDescriptor) -> @types.ExternalTextureId raise @hal.HalError
+  fn destroy_external_texture(Self, @types.ExternalTextureId) -> Unit
+  fn submit(Self, Array[@types.Command]) -> Unit raise @hal.HalError
+  fn wait(Self) -> Unit raise @hal.HalError
+  fn read_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32) -> Bytes raise @hal.HalError
+  fn write_texture(Self, @types.TextureId, @types.Origin3d, @types.Extent3d, Int32, Bytes) -> Unit raise @hal.HalError
+}

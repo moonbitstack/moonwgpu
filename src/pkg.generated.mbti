@@ -231,6 +231,14 @@ pub struct PipelineLayout {
 pub fn PipelineLayout::descriptor(Self) -> @types.PipelineLayoutDescriptor
 pub fn PipelineLayout::id(Self) -> @types.PipelineLayoutId
 
+#derive(Eq, @debug.Debug)
+pub(all) enum PresentMode {
+  Fifo
+  FifoRelaxed
+  Mailbox
+  Immediate
+}
+
 pub struct QuerySet {
   device : Device
   id : @types.QuerySetId
@@ -350,6 +358,68 @@ pub struct ShaderModule {
 pub fn ShaderModule::get_compilation_info(Self) -> @types.CompilationInfo raise @core.Refused
 pub fn ShaderModule::id(Self) -> @types.ShaderModuleId
 pub fn ShaderModule::label(Self) -> String
+
+pub struct Surface {
+  handle : SurfaceHandle
+  context : CanvasContext
+  mut config : SwapchainConfig?
+  mut status : SwapchainStatus
+  mut frame_index : UInt64
+  mut reconfigure_count : Int32
+  mut in_flight : Int32
+}
+pub fn Surface::acquire(Self, device~ : Device) -> (Texture, SwapchainStatus) raise @core.Refused
+pub fn Surface::config(Self) -> SwapchainConfig?
+pub fn Surface::configure(Self, device~ : Device, config~ : SwapchainConfig) -> Unit raise @core.Refused
+pub fn Surface::context(Self) -> CanvasContext
+pub fn Surface::frame_index(Self) -> UInt64
+pub fn Surface::handle(Self) -> SurfaceHandle
+pub fn Surface::in_flight(Self) -> Int32
+pub fn Surface::is_configured(Self) -> Bool
+pub fn Surface::is_hdr(Self) -> Bool
+pub fn Surface::new(handle~ : SurfaceHandle, surface~ : &@hal.Surface) -> Self
+pub fn Surface::present(Self, texture~ : Texture) -> Unit raise @core.Refused
+pub fn Surface::reconfigure_count(Self) -> Int32
+pub fn Surface::resize(Self, device~ : Device, width~ : Int32, height~ : Int32) -> Unit raise @core.Refused
+pub fn Surface::status(Self) -> SwapchainStatus
+pub fn Surface::unconfigure(Self) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SurfaceHandle {
+  Win32(hinstance~ : UInt64, hwnd~ : UInt64)
+  AppKit(ns_view~ : UInt64)
+  X11(display~ : UInt64, window~ : UInt64)
+  Wayland(display~ : UInt64, surface~ : UInt64)
+  WebCanvas(selector~ : String)
+  Headless
+}
+pub fn SurfaceHandle::is_native_desktop(Self) -> Bool
+pub fn SurfaceHandle::label(Self) -> String
+
+#derive(@debug.Debug)
+pub(all) struct SwapchainConfig {
+  width : Int32
+  height : Int32
+  format : @types.TextureFormat
+  usage : @types.TextureUsages
+  view_formats : Array[@types.TextureFormat]
+  color_space : @types.PredefinedColorSpace
+  tone_mapping : @types.CanvasToneMapping
+  alpha_mode : @types.CanvasAlphaMode
+  present_mode : PresentMode
+  desired_maximum_frame_latency : Int32
+}
+pub fn SwapchainConfig::hdr_p3(width~ : Int32, height~ : Int32, present_mode? : PresentMode, desired_maximum_frame_latency? : Int32) -> Self
+pub fn SwapchainConfig::new(width~ : Int32, height~ : Int32, format? : @types.TextureFormat, usage? : @types.TextureUsages, view_formats? : Array[@types.TextureFormat], color_space? : @types.PredefinedColorSpace, tone_mapping? : @types.CanvasToneMapping, alpha_mode? : @types.CanvasAlphaMode, present_mode? : PresentMode, desired_maximum_frame_latency? : Int32) -> Self
+pub fn SwapchainConfig::to_surface_configuration(Self) -> @types.SurfaceConfiguration
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SwapchainStatus {
+  Optimal
+  Suboptimal
+  Outdated
+  Unconfigured
+}
 
 pub struct Texture {
   device : Device

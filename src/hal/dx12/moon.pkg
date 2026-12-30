@@ -8,4 +8,5 @@
 // https://learn.microsoft.com/windows/win32/direct3d12/
 import {
   "moonbitstack/moonwgpu/hal",
+  "moonbitstack/moonwgpu/types",
 }
